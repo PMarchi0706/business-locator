@@ -122,7 +122,7 @@ function chipHtml(tag, count, active) {
       type="button"
       data-filter-tag="${escapeHtml(tag)}"
       aria-pressed="${active}"
-      class="inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 font-mono text-[11px] font-medium uppercase tracking-[0.06em] transition-[transform,box-shadow,background-color,border-color,color] duration-150 ease-out active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal focus-visible:ring-offset-2 focus-visible:ring-offset-charcoal ${active ? activeClasses : idleClasses}"
+      class="inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 font-mono text-[11px] font-medium uppercase tracking-[0.06em] transition-[transform,box-shadow,background-color,border-color,color,filter] duration-150 ease-out hover:brightness-110 active:scale-[0.96] active:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal focus-visible:ring-offset-2 focus-visible:ring-offset-charcoal ${active ? activeClasses : idleClasses}"
     >${escapeHtml(label)}<span class="rounded-full bg-black/20 px-1.5 py-0.5 text-[10px] ${active ? 'opacity-90' : 'opacity-70'}">${count}</span></button>`;
 }
 
@@ -162,7 +162,7 @@ function rowHtml(record) {
     ? `${record.rating.toFixed(1)} <span class="text-muted">&#9733;</span>`
     : `<span class="text-muted">&mdash;</span>`;
 
-  const reviewsCell = record.reviewCount != null ? String(record.reviewCount) : '&mdash;';
+  const reviewsCell = record.reviewCount != null ? record.reviewCount.toLocaleString('en-US') : '&mdash;';
 
   const mapsCell = record.mapsUri
     ? `<a href="${escapeHtml(record.mapsUri)}" target="_blank" rel="noopener" class="${LINK_CLASSES}">Open in Google Maps &#8599;</a>`
