@@ -387,7 +387,7 @@ function resultsBlockHtml() {
   const countLabel = `${count} lead${count === 1 ? '' : 's'}`;
 
   const tableOrEmpty = count === 0
-    ? emptyPanelHtml('No leads match this filter', 'Try a different tag, or select "All" to see every result.')
+    ? emptyPanelHtml('No leads match this filter', 'Try a different signal or status, or select "All" to see every result.')
     : `
       <div class="table-scroll overflow-x-auto rounded-2xl border border-white/5 bg-charcoal shadow-card">
         <table class="w-full min-w-[1080px] border-collapse text-left">
@@ -1171,6 +1171,32 @@ function handleResultsChange(event) {
   state.outreach = setOutreachEntry(state.outreach, key, { status });
   saveOutreach(state.outreach);
   select.className = statusSelectClasses(status);
+
+  // FIX 1 (status-filter contract, tracker-D follow-up): if a status filter
+  // is active and this row's new status no longer matches it, the row must
+  // disappear immediately rather than staying visible until the next full
+  // update(). Recompute filteredRecords so the map/CSV/count stay correct,
+  // then remove just this <tr> via targeted DOM surgery — deliberately NOT
+  // calling update() (full innerHTML rebuild) here, to stay symmetric with
+  // the notes-input handler above, which must never rebuild the table. A
+  // status <select> change has no caret to lose, but keeping both handlers
+  // rebuild-free keeps this fix minimal and low-risk.
+  state.filteredRecords = getVisibleRecords();
+  if (state.statusFilter !== 'All' && status !== state.statusFilter) {
+    const row = select.closest('tr');
+    if (row) row.remove();
+    const countEl = resultsSection.querySelector('[role="status"]');
+    if (countEl) {
+      const count = state.filteredRecords.length;
+      countEl.textContent = `${count} lead${count === 1 ? '' : 's'}`;
+    }
+    // If that was the last visible row, fall back to a full render so the
+    // "No leads match this filter" empty state replaces the (now-empty)
+    // table rather than leaving a bare <tbody>.
+    if (state.filteredRecords.length === 0) {
+      update();
+    }
+  }
 }
 
 // Notes persist on a debounce (~300ms after the user stops typing) and,
