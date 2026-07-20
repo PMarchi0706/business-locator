@@ -24,6 +24,7 @@
             slate: '#232A32',
             ember: { DEFAULT: '#E8752C', bright: '#FF8A42', dim: '#B85A1F' },
             teal: { DEFAULT: '#4FBDB0', bright: '#6ED4C7' },
+            amber: { DEFAULT: '#D9A441', bright: '#F0BE5C', dim: '#A87B2E' },
             paper: '#F3F1EA',
             muted: '#9AA3AC',
           },
@@ -94,6 +95,23 @@
     }
 
     select#category-select option { background-color: #1B2027; color: #F3F1EA; }
+
+    /* results table: horizontal-scroll affordance on narrow viewports —
+       a soft fade on the trailing edge hints there's more to scroll to */
+    .table-scroll { position: relative; }
+    .table-scroll::after {
+      content: '';
+      position: absolute;
+      top: 0; right: 0; bottom: 0;
+      width: 28px;
+      background: linear-gradient(to right, transparent, #1B2027);
+      pointer-events: none;
+    }
+    .table-scroll[data-scrolled-end='true']::after { opacity: 0; }
+
+    th[aria-sort] button:hover .sort-arrow,
+    th[aria-sort='ascending'] .sort-arrow,
+    th[aria-sort='descending'] .sort-arrow { opacity: 1; }
 
     /* custom range slider — Tailwind can't reach native track/thumb pseudo-elements */
     input[type='range'].bl-slider {
@@ -305,14 +323,9 @@
           </div>
         </form>
 
-        <section id="results" class="mt-10">
-          <div class="rounded-2xl border border-dashed border-white/10 bg-charcoal/40 p-10 text-center">
-            <p class="font-display text-lg text-paper">No searches yet</p>
-            <p class="mx-auto mt-2 max-w-sm text-[14px] leading-[1.7] text-muted">
-              Run a search above and qualifying leads will show up here, ranked by how strongly they need a website.
-            </p>
-          </div>
-        </section>
+        <!-- Populated entirely by renderResults() in js/app.js. Task 9 will call
+             renderResults() again with live Google data in place of SAMPLE_RECORDS. -->
+        <section id="results" class="mt-10"></section>
 
         <div id="map" class="hidden mt-10 h-96 rounded-2xl border border-white/5"></div>
       </div>
