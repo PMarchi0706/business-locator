@@ -33,6 +33,7 @@ test('has website only gets check tag, coolest', () => {
 
 test('maps a full place object', () => {
   const place = {
+    id: 'places/ChIJ123',
     displayName: 'Joe Plumbing',
     formattedAddress: '1 Main St',
     nationalPhoneNumber: '555-0100',
@@ -49,6 +50,7 @@ test('maps a full place object', () => {
   assert.equal(r.reviewCount, 33);
   assert.equal(r.lat, 30.1);
   assert.equal(r.category, 'plumber');
+  assert.equal(r.id, 'places/ChIJ123');
 });
 
 test('missing fields become null', () => {
@@ -57,6 +59,7 @@ test('missing fields become null', () => {
   assert.equal(r.phone, null);
   assert.equal(r.rating, null);
   assert.equal(r.reviewCount, null);
+  assert.equal(r.id, null);
 });
 
 test('csv header and a row', () => {

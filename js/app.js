@@ -805,7 +805,7 @@ const PLACES_PAGE_SIZE = 20;
 const PLACES_MAX_RESULTS = 60;
 const PLACES_FIELDS = [
   'displayName', 'formattedAddress', 'nationalPhoneNumber', 'websiteURI',
-  'rating', 'userRatingCount', 'location', 'googleMapsURI', 'primaryType',
+  'rating', 'userRatingCount', 'location', 'googleMapsURI', 'primaryType', 'id',
 ];
 
 let isSearching = false;

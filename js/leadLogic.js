@@ -48,6 +48,7 @@ export function mapPlaceResult(place) {
     lat, lng,
     mapsUri: place.googleMapsURI ?? null,
     category: place.primaryType ?? null,
+    id: place.id ?? null,
   };
 }
 
