@@ -315,16 +315,32 @@
           <div class="mt-8 flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
             <button
               type="submit"
-              class="inline-flex items-center gap-2 rounded-lg bg-ember px-6 py-3 text-[15px] font-semibold text-ink shadow-cta transition-[transform,box-shadow,background-color] duration-150 ease-out hover:bg-ember-bright hover:shadow-cta-hover active:scale-[0.98] active:bg-ember-dim focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal focus-visible:ring-offset-2 focus-visible:ring-offset-charcoal"
+              id="search-submit-btn"
+              class="inline-flex items-center gap-2.5 rounded-lg bg-ember px-6 py-3 text-[15px] font-semibold text-ink shadow-cta transition-[transform,box-shadow,background-color,opacity] duration-150 ease-out hover:bg-ember-bright hover:shadow-cta-hover active:scale-[0.98] active:bg-ember-dim focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal focus-visible:ring-offset-2 focus-visible:ring-offset-charcoal disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-ember disabled:hover:shadow-cta disabled:active:scale-100"
             >
-              Find businesses
+              <svg id="search-submit-spinner" class="hidden h-4 w-4 animate-spin text-ink/70" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="3" stroke-opacity="0.25" />
+                <path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" stroke-width="3" stroke-linecap="round" />
+              </svg>
+              <span id="search-submit-label">Find businesses</span>
             </button>
             <p id="search-status" class="font-mono text-[12px] text-muted opacity-0 transition-opacity duration-300" role="status"></p>
           </div>
+
+          <div id="search-error" class="mt-5 hidden rounded-xl border border-ember/25 bg-ember/10 px-4 py-3.5" role="alert">
+            <div class="flex items-start gap-3">
+              <svg class="mt-0.5 h-4 w-4 flex-none text-ember-bright" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                <circle cx="10" cy="10" r="7.5" stroke="currentColor" stroke-width="1.4" />
+                <path d="M10 6.5v4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
+                <circle cx="10" cy="13.2" r="0.9" fill="currentColor" />
+              </svg>
+              <p id="search-error-text" class="text-[13.5px] leading-[1.6] text-ember-bright"></p>
+            </div>
+          </div>
         </form>
 
-        <!-- Populated entirely by renderResults() in js/app.js. Task 9 will call
-             renderResults() again with live Google data in place of SAMPLE_RECORDS. -->
+        <!-- Populated entirely by renderResults() in js/app.js from live Google
+             Places results — see the search-form submit handler. -->
         <section id="results" class="mt-10"></section>
 
         <!-- Map toggle + mount point (Task 8). #map holds either the live Google

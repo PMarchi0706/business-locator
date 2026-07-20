@@ -1,8 +1,8 @@
 // Business Locator — UI shell: API key gate + search form (Task 6),
-// results table with tag filters and column sorting (Task 7).
-// Live searching and the map are wired in later tasks (9 and 8).
+// results table with tag filters and column sorting (Task 7), the map
+// (Task 8), and live Google Places search + CSV export (Task 9).
 
-import { scoreBusiness } from './leadLogic.js';
+import { scoreBusiness, mapPlaceResult, toCSV } from './leadLogic.js';
 
 const STORAGE_KEY = 'bl_google_api_key';
 const CUSTOM_CATEGORY_VALUE = '__custom__';
@@ -60,73 +60,6 @@ const LINK_CLASSES =
   'inline-flex items-center gap-1 rounded-sm text-teal underline decoration-teal/40 underline-offset-4 ' +
   'transition-colors duration-150 hover:text-teal-bright hover:decoration-teal active:text-teal-bright/80 ' +
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal focus-visible:ring-offset-2 focus-visible:ring-offset-charcoal';
-
-// Hard-coded sample leads so the table is renderable/testable before live
-// Google data exists. Covers every tag scoreBusiness() can produce:
-//   Riverside Plumbing  -> NO WEBSITE + NO SITE · CALLABLE (has a phone)
-//   Blue Ridge Auto     -> NO WEBSITE only (no phone on file)
-//   Sunset Nail Studio  -> WEAK PRESENCE + HAS SITE — CHECK (site, but thin reviews)
-//   Maple & Co. Bakery  -> HAS SITE — CHECK only (strong presence)
-//   Golden Gate HVAC    -> NO WEBSITE + WEAK PRESENCE (no phone, thin reviews)
-// TASK 9 TODO: replace SAMPLE_RECORDS with normalized live results from
-// leadLogic.mapPlaceResult() and call renderResults(liveRecords) instead.
-const SAMPLE_RECORDS = [
-  {
-    name: 'Riverside Plumbing Co.',
-    address: '4420 Riverside Dr, Boise, ID 83714',
-    phone: '(208) 555-0142',
-    website: null,
-    rating: 4.6,
-    reviewCount: 58,
-    lat: 43.6535, lng: -116.2415,
-    mapsUri: 'https://www.google.com/maps/search/?api=1&query=Riverside+Plumbing+Co+Boise+ID',
-    category: 'Plumber',
-  },
-  {
-    name: 'Blue Ridge Auto Repair',
-    address: '812 Vista Ave, Boise, ID 83705',
-    phone: null,
-    website: null,
-    rating: 4.2,
-    reviewCount: 31,
-    lat: 43.5985, lng: -116.2146,
-    mapsUri: 'https://www.google.com/maps/search/?api=1&query=Blue+Ridge+Auto+Repair+Boise+ID',
-    category: 'Auto Repair',
-  },
-  {
-    name: 'Sunset Nail Studio',
-    address: '2210 W State St, Boise, ID 83702',
-    phone: '(208) 555-0198',
-    website: 'https://sunsetnailstudio.example.com',
-    rating: 3.3,
-    reviewCount: 5,
-    lat: 43.6187, lng: -116.2312,
-    mapsUri: 'https://www.google.com/maps/search/?api=1&query=Sunset+Nail+Studio+Boise+ID',
-    category: 'Nail Salon',
-  },
-  {
-    name: 'Maple & Co. Bakery',
-    address: '917 N 8th St, Boise, ID 83702',
-    phone: '(208) 555-0176',
-    website: 'https://mapleandcobakery.example.com',
-    rating: 4.8,
-    reviewCount: 212,
-    lat: 43.6225, lng: -116.2038,
-    mapsUri: 'https://www.google.com/maps/search/?api=1&query=Maple+%26+Co+Bakery+Boise+ID',
-    category: 'Bakery',
-  },
-  {
-    name: 'Golden Gate HVAC',
-    address: '5510 Overland Rd, Boise, ID 83705',
-    phone: null,
-    website: null,
-    rating: 3.1,
-    reviewCount: 3,
-    lat: 43.5891, lng: -116.2564,
-    mapsUri: 'https://www.google.com/maps/search/?api=1&query=Golden+Gate+HVAC+Boise+ID',
-    category: 'HVAC',
-  },
-];
 
 // Module-scoped so Task 8 (map) and Task 9 (CSV export) can read the current
 // filtered/sorted lead set without re-deriving it.
@@ -301,11 +234,30 @@ function resultsBlockHtml() {
         </table>
       </div>`;
 
+  const exportDisabled = count === 0;
+  const exportBtn = `
+    <button
+      type="button"
+      id="export-csv-btn"
+      data-action="export-csv"
+      ${exportDisabled ? 'disabled' : ''}
+      class="inline-flex items-center gap-2 rounded-full border border-white/10 bg-ink/40 px-4 py-2 font-mono text-[12px] text-muted transition-[transform,box-shadow,background-color,border-color,color] duration-150 hover:border-teal/40 hover:text-teal active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal focus-visible:ring-offset-2 focus-visible:ring-offset-charcoal disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-white/10 disabled:hover:text-muted disabled:active:scale-100"
+    >
+      <svg class="h-3.5 w-3.5" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+        <path d="M10 3v9.5m0 0 3.5-3.6M10 12.5 6.5 8.9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+        <path d="M4 14.5v1.2a1.3 1.3 0 0 0 1.3 1.3h9.4a1.3 1.3 0 0 0 1.3-1.3v-1.2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+      </svg>
+      Export CSV
+    </button>`;
+
   return `
     <p class="font-mono text-[12px] uppercase tracking-[0.18em] text-ember">Results</p>
     <div class="mt-3 flex flex-wrap items-center justify-between gap-3">
       <div class="flex flex-wrap gap-2">${chips}</div>
-      <p class="font-mono text-[12px] text-muted" role="status">${countLabel}</p>
+      <div class="flex flex-wrap items-center gap-3">
+        <p class="font-mono text-[12px] text-muted" role="status">${countLabel}</p>
+        ${exportBtn}
+      </div>
     </div>
     <div class="mt-4">${tableOrEmpty}</div>`;
 }
@@ -410,7 +362,14 @@ let googleMapsImportedLibraries = new Map();
 // "Oops! Something went wrong" box directly into the map div and calls this
 // global hook. We register it once so an invalid key still degrades to our
 // own fallback panel instead of Google's broken-looking default UI.
+//
+// mapsAuthFailure (Task 9) is a module-scoped flag set here and read by
+// describeSearchError() below — a live Places search against a bad key
+// doesn't reliably reject with wording we can pattern-match on, but this
+// global hook fires reliably, so search errors check it first.
+let mapsAuthFailure = false;
 window.gm_authFailure = () => {
+  mapsAuthFailure = true;
   googleMapsBootstrapPromise = null;
   googleMapsImportedLibraries = new Map();
   renderMapFallback(new Error('Google Maps auth failure (invalid or restricted API key).'));
@@ -683,6 +642,11 @@ const radiusValueEl = document.getElementById('radius-value');
 const radiusMetersEl = document.getElementById('radius-meters');
 const searchForm = document.getElementById('search-form');
 const searchStatus = document.getElementById('search-status');
+const searchSubmitBtn = document.getElementById('search-submit-btn');
+const searchSubmitSpinner = document.getElementById('search-submit-spinner');
+const searchSubmitLabel = document.getElementById('search-submit-label');
+const searchErrorEl = document.getElementById('search-error');
+const searchErrorTextEl = document.getElementById('search-error-text');
 const locationInput = document.getElementById('location-input');
 const resultsSection = document.getElementById('results');
 
@@ -798,24 +762,206 @@ function handleKeySubmit(event) {
   showApp();
 }
 
-function handleSearchSubmit(event) {
-  event.preventDefault();
+// --- Live search + CSV export (Task 9) ---
 
-  const location = locationInput.value.trim();
-  const category = categorySelect.value === CUSTOM_CATEGORY_VALUE
-    ? categoryCustom.value.trim()
-    : categorySelect.value;
-  const radiusMeters = Math.round(Number(radiusSlider.value) * MILES_TO_METERS);
+// FINDING: with an invalid/restricted key, google.maps.importLibrary('places')
+// and Place.searchByText() were observed (via a dummy key against real
+// Google infra) to neither resolve nor reject — they hang indefinitely once
+// the SDK's internal auth check has failed (the same failure gm_authFailure
+// reports for the map). Without this guard the search button would stay
+// stuck on "Searching…" forever with no way to recover but a page reload.
+const SEARCH_TIMEOUT_MS = 20000;
 
-  const params = { location, category, radiusMeters };
-  console.log('Business Locator search:', params);
+function withTimeout(promise, ms, message) {
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(message)), ms);
+  });
+  return Promise.race([promise, timeout]).finally(() => window.clearTimeout(timer));
+}
 
-  searchStatus.textContent = `Logged to console — ${location || 'no location'} · ${category || 'no category'} · ${radiusMeters.toLocaleString('en-US')} m`;
+const PLACES_PAGE_SIZE = 20;
+const PLACES_MAX_RESULTS = 60;
+const PLACES_FIELDS = [
+  'displayName', 'formattedAddress', 'nationalPhoneNumber', 'websiteURI',
+  'rating', 'userRatingCount', 'location', 'googleMapsURI', 'primaryType',
+];
+
+let isSearching = false;
+let lastSearchParams = { location: '', category: '' };
+
+function setSearching(searching) {
+  isSearching = searching;
+  searchSubmitBtn.disabled = searching;
+  searchSubmitSpinner.classList.toggle('hidden', !searching);
+  searchSubmitLabel.textContent = searching ? 'Searching…' : 'Find businesses';
+}
+
+function clearSearchError() {
+  searchErrorEl.classList.add('hidden');
+  searchErrorTextEl.textContent = '';
+}
+
+function showSearchError(message) {
+  searchErrorTextEl.textContent = message;
+  searchErrorEl.classList.remove('hidden');
+}
+
+function showSearchStatus(message) {
+  searchStatus.textContent = message;
   searchStatus.classList.remove('opacity-0');
   window.clearTimeout(statusTimer);
   statusTimer = window.setTimeout(() => {
     searchStatus.classList.add('opacity-0');
   }, 4000);
+}
+
+// Translates whatever a failed search throws into one human-readable line —
+// callers never see a raw exception message. Checked in priority order:
+// a missing key (shouldn't normally happen behind the gate, but defensive),
+// the gm_authFailure global hook (see above — the SDK doesn't reject
+// searches the same way it fails map loads, so this flag is the reliable
+// signal for a bad/restricted key), then pattern-matching common Google
+// error text, then a generic network/unknown fallback.
+function describeSearchError(err) {
+  if (mapsAuthFailure) {
+    mapsAuthFailure = false;
+    return "Your API key was rejected by Google. Double-check it under \"Change key\", and make sure the Places API (New) and Maps JavaScript API are both enabled for it.";
+  }
+
+  const message = String(err && err.message ? err.message : err || '');
+
+  if (message === 'missing-api-key') {
+    return 'No API key found — reload the page and enter your Google API key to search.';
+  }
+  if (message === 'search-timeout') {
+    return "Google didn't respond in time. This can happen with an invalid API key or a slow connection — double-check your key under \"Change key\" and try again.";
+  }
+  if (/REQUEST_DENIED|InvalidKey|ApiNotActivated|not authorized|PERMISSION_DENIED/i.test(message)) {
+    return "Your API key was rejected by Google. Double-check it under \"Change key\", and make sure the Places API (New) is enabled for it.";
+  }
+  if (/OVER_QUERY_LIMIT|RESOURCE_EXHAUSTED|quota/i.test(message)) {
+    return "You've hit your Google API quota. Check your billing/quota settings in Google Cloud Console, then try again shortly.";
+  }
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return 'You appear to be offline. Check your connection and try again.';
+  }
+  return "Couldn't reach Google Places right now. Check your connection and API key, then try again.";
+}
+
+// Best-effort center point for locationBias — Text Search ranks by the
+// textQuery itself and doesn't strictly enforce a radius, but biasing toward
+// a geocoded center nudges results toward the chosen area. Any failure here
+// (bad geocode, library hiccup) is swallowed by the caller; search still
+// proceeds on the text query alone.
+async function geocodeLocation(locationText) {
+  const { Geocoder } = await google.maps.importLibrary('geocoding');
+  const geocoder = new Geocoder();
+  const { results } = await geocoder.geocode({ address: locationText });
+  const loc = results && results[0] && results[0].geometry && results[0].geometry.location;
+  if (!loc) return null;
+  const lat = typeof loc.lat === 'function' ? loc.lat() : loc.lat;
+  const lng = typeof loc.lng === 'function' ? loc.lng() : loc.lng;
+  return Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : null;
+}
+
+// Runs the Places (New) Text Search and normalizes results via
+// leadLogic.mapPlaceResult(). Follows a next-page handle if the SDK response
+// happens to expose one (feature-detected — the JS SDK's searchByText
+// pagination surface isn't consistently documented across versions), up to
+// ~60 results total; otherwise returns the single page of up to 20, which is
+// an accepted outcome per the task spec.
+async function fetchPlaces({ location, category, radiusMeters, Place }) {
+  const request = {
+    textQuery: `${category} in ${location}`,
+    fields: PLACES_FIELDS,
+    maxResultCount: PLACES_PAGE_SIZE,
+  };
+
+  try {
+    const center = await geocodeLocation(location);
+    if (center) {
+      request.locationBias = { center, radius: radiusMeters };
+    }
+  } catch (err) {
+    console.warn('Business Locator: location bias geocode failed, continuing without it.', err);
+  }
+
+  const allPlaces = [];
+  let response = await Place.searchByText(request);
+  allPlaces.push(...(response.places || []));
+
+  while (
+    allPlaces.length < PLACES_MAX_RESULTS &&
+    response &&
+    typeof response.hasNextPage === 'function' &&
+    response.hasNextPage()
+  ) {
+    response = await response.nextPage();
+    allPlaces.push(...((response && response.places) || []));
+  }
+
+  return allPlaces.slice(0, PLACES_MAX_RESULTS).map(mapPlaceResult);
+}
+
+async function handleSearchSubmit(event) {
+  event.preventDefault();
+  if (isSearching) return;
+
+  const location = locationInput.value.trim();
+  const rawCategory = categorySelect.value === CUSTOM_CATEGORY_VALUE
+    ? categoryCustom.value.trim()
+    : categorySelect.value;
+  const category = categorySelect.value === CUSTOM_CATEGORY_VALUE
+    ? rawCategory
+    : (CATEGORIES.find((c) => c.value === rawCategory) || {}).label || rawCategory;
+  const radiusMeters = Math.round(Number(radiusSlider.value) * MILES_TO_METERS);
+
+  clearSearchError();
+  setSearching(true);
+  lastSearchParams = { location, category };
+
+  try {
+    const records = await withTimeout((async () => {
+      await loadGoogleMaps(['places']);
+      const { Place } = await google.maps.importLibrary('places');
+      return fetchPlaces({ location, category, radiusMeters, Place });
+    })(), SEARCH_TIMEOUT_MS, 'search-timeout');
+
+    if (records.length === 0) {
+      renderResults([]);
+      showSearchError('No businesses found for that search — try a broader area or different category.');
+      return;
+    }
+
+    renderResults(records); // scores, sorts by heat, and (if the map is open) re-renders it via update()
+    showSearchStatus(`Found ${records.length} lead${records.length === 1 ? '' : 's'} for "${category}" near ${location}.`);
+  } catch (err) {
+    console.error('Business Locator search failed:', err);
+    showSearchError(describeSearchError(err));
+  } finally {
+    setSearching(false);
+  }
+}
+
+function sanitizeFilenamePart(value) {
+  const slug = String(value || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  return slug || 'search';
+}
+
+function handleExportCsv() {
+  if (state.filteredRecords.length === 0) return;
+  const csv = toCSV(state.filteredRecords);
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  const filename = `leads-${sanitizeFilenamePart(lastSearchParams.location)}-${sanitizeFilenamePart(lastSearchParams.category)}.csv`;
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
 }
 
 function handleResultsClick(event) {
@@ -827,6 +973,11 @@ function handleResultsClick(event) {
   const chip = event.target.closest('[data-filter-tag]');
   if (chip) {
     applyFilter(chip.dataset.filterTag);
+    return;
+  }
+  const exportBtn = event.target.closest('[data-action="export-csv"]');
+  if (exportBtn && !exportBtn.disabled) {
+    handleExportCsv();
   }
 }
 
@@ -834,9 +985,10 @@ populateCategories();
 updateRadiusDisplay();
 handleCategoryChange();
 renderInitialState();
-// TASK 9 TODO: SAMPLE_RECORDS stands in for live Google results — replace
-// this call with renderResults(liveRecords) once search is wired up.
-renderResults(SAMPLE_RECORDS);
+// No fake data on load — the table/map only ever populate from a live
+// search (handleSearchSubmit below). This renders the "No searches yet"
+// empty state.
+renderResults([]);
 
 keyForm.addEventListener('submit', handleKeySubmit);
 keyToggleVisibility.addEventListener('click', toggleKeyVisibility);
