@@ -1,0 +1,14 @@
+{
+  "name": "business-locator",
+  "version": "1.0.0",
+  "description": "Local prospecting tool that finds businesses without websites as web-design leads.",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "serve": "node serve.mjs",
+    "test": "node --test test/"
+  },
+  "dependencies": {
+    "puppeteer": "^25.3.0"
+  }
+}
