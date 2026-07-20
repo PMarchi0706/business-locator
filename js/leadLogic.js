@@ -25,3 +25,28 @@ export function scoreBusiness(record) {
   }
   return { tags, heat };
 }
+
+function readLatLng(loc) {
+  if (!loc) return { lat: null, lng: null };
+  const lat = typeof loc.lat === 'function' ? loc.lat() : loc.lat;
+  const lng = typeof loc.lng === 'function' ? loc.lng() : loc.lng;
+  return { lat: lat ?? null, lng: lng ?? null };
+}
+
+export function mapPlaceResult(place) {
+  const { lat, lng } = readLatLng(place.location);
+  const name = typeof place.displayName === 'object'
+    ? place.displayName?.text ?? null
+    : place.displayName ?? null;
+  return {
+    name,
+    address: place.formattedAddress ?? null,
+    phone: place.nationalPhoneNumber ?? null,
+    website: place.websiteURI ?? null,
+    rating: place.rating ?? null,
+    reviewCount: place.userRatingCount ?? null,
+    lat, lng,
+    mapsUri: place.googleMapsURI ?? null,
+    category: place.primaryType ?? null,
+  };
+}
