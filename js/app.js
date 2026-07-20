@@ -365,10 +365,11 @@ export function saveApiKey(key) {
 
 // --- Map (Task 8) ---
 //
-// loadGoogleMaps() bootstraps the Google Maps JS SDK once and exposes
-// google.maps.importLibrary(...) for whoever needs it — this module loads
-// 'maps' + 'marker' for the pins below; Task 9 reuses the same loaded SDK to
-// importLibrary('places') for live search, no second script injection.
+// loadGoogleMaps() bootstraps the Google Maps JS SDK once and imports
+// whichever libraries are requested, tracking per-library import state so a
+// later call for a library that wasn't previously requested (e.g. Task 9
+// calling loadGoogleMaps(['places'])) actually imports it instead of being
+// silently swallowed by an already-resolved cache — see FIX 1 above.
 //
 // renderMap() is defensive end to end: no key, a bad key, a network hiccup,
 // or any SDK exception all fall through to the same in-container fallback
@@ -391,8 +392,18 @@ const MAP_DEFAULT_ZOOM = 4;
 // custom cloud-based map styling is ever wanted.
 const MAP_ID = 'DEMO_MAP_ID';
 
-let googleMapsLoadPromise = null;
+// FIX 1 (Task 8 follow-up): the SDK bootstrap only needs injecting once per
+// key, but WHICH libraries have actually been imported is tracked
+// separately — a stale single-promise cache used to key only on the API
+// key, so a later loadGoogleMaps(['places']) call after maps+marker were
+// already loaded would hit that cache and silently skip importing 'places'.
+// googleMapsBootstrapPromise resolves once window.google.maps exists for
+// the current key; googleMapsImportedLibraries maps library name -> its
+// own import promise, so each library is only ever imported once per key,
+// independent of what else has already loaded.
 let googleMapsLoadKey = null;
+let googleMapsBootstrapPromise = null;
+let googleMapsImportedLibraries = new Map();
 
 // Google's SDK doesn't throw or reject anything on an invalid/restricted key
 // — it loads fine over the network, then asynchronously renders its own grey
@@ -400,7 +411,8 @@ let googleMapsLoadKey = null;
 // global hook. We register it once so an invalid key still degrades to our
 // own fallback panel instead of Google's broken-looking default UI.
 window.gm_authFailure = () => {
-  googleMapsLoadPromise = null;
+  googleMapsBootstrapPromise = null;
+  googleMapsImportedLibraries = new Map();
   renderMapFallback(new Error('Google Maps auth failure (invalid or restricted API key).'));
 };
 
@@ -435,28 +447,49 @@ function injectGoogleMapsBootstrap(apiKey) {
   })({ key: apiKey, v: 'weekly' });
 }
 
-// Idempotent: repeated calls with the same stored key share one in-flight/
-// resolved promise. If the key changes (e.g. via "Change key") the next call
-// starts a fresh load. Rejects immediately, without touching the DOM, when
-// no key is stored — callers decide how to degrade.
+// Idempotent per (key, library): re-requesting a library already imported
+// for the current key resolves fast off the cached per-library promise;
+// requesting a library that hasn't been imported yet for this key actually
+// imports it, even if the bootstrap script/other libraries already loaded.
+// If the key changes (e.g. via "Change key") all tracked state resets, so
+// the next call starts a fresh bootstrap + import from scratch. Rejects
+// immediately, without touching the DOM, when no key is stored — callers
+// decide how to degrade.
 export function loadGoogleMaps(libraries = ['maps', 'marker']) {
   const key = getApiKey();
   if (!key) {
     return Promise.reject(new Error('missing-api-key'));
   }
-  if (googleMapsLoadPromise && googleMapsLoadKey === key) {
-    return googleMapsLoadPromise;
+
+  if (googleMapsLoadKey !== key) {
+    googleMapsLoadKey = key;
+    googleMapsBootstrapPromise = null;
+    googleMapsImportedLibraries = new Map();
   }
-  googleMapsLoadKey = key;
-  googleMapsLoadPromise = (async () => {
-    injectGoogleMapsBootstrap(key);
-    await Promise.all(libraries.map((lib) => google.maps.importLibrary(lib)));
-    return google.maps;
-  })().catch((err) => {
-    googleMapsLoadPromise = null; // allow a retry (e.g. after the user fixes the key)
-    throw err;
-  });
-  return googleMapsLoadPromise;
+
+  if (!googleMapsBootstrapPromise) {
+    googleMapsBootstrapPromise = (async () => {
+      injectGoogleMapsBootstrap(key);
+      return google.maps;
+    })().catch((err) => {
+      googleMapsBootstrapPromise = null; // allow a retry (e.g. after the user fixes the key)
+      throw err;
+    });
+  }
+
+  for (const lib of libraries) {
+    if (googleMapsImportedLibraries.has(lib)) continue; // already imported (or importing) for this key
+    const importPromise = googleMapsBootstrapPromise
+      .then(() => google.maps.importLibrary(lib))
+      .catch((err) => {
+        googleMapsImportedLibraries.delete(lib); // allow a retry of just this library
+        throw err;
+      });
+    googleMapsImportedLibraries.set(lib, importPromise);
+  }
+
+  return Promise.all(libraries.map((lib) => googleMapsImportedLibraries.get(lib)))
+    .then(() => google.maps);
 }
 
 let gmap = null;
@@ -496,6 +529,30 @@ function renderMapFallback(reason) {
   if (reason) console.warn('Business Locator map:', reason);
 }
 
+// FIX 3 (Task 8 follow-up): zero geocoded records (no records at all, or
+// none with valid lat/lng) used to fall through to a technically-working
+// but visually blank basemap with no pins. Show the same empty-state
+// treatment as renderMapFallback() instead, so the map panel never reads as
+// broken/empty-by-accident. Tears down the current canvas/map instance just
+// like renderMapFallback() does, so the next renderMap() call with records
+// rebuilds a fresh map via ensureMapCanvas() — that's how the map "restores
+// to normal" once there's something to plot again.
+function renderMapEmpty() {
+  gmap = null;
+  mapCanvasEl = null;
+  mapMarkers = [];
+  mapInfoWindow = null;
+
+  mapEl.innerHTML = `
+    <div class="flex h-full flex-col items-center justify-center gap-3 px-6 text-center">
+      <span class="flex h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-ink/40 text-teal/70">
+        ${mapPinIconSvg()}
+      </span>
+      <p class="font-display text-base text-paper">No leads to plot</p>
+      <p class="max-w-xs text-[13px] leading-[1.7] text-muted">Nothing in the current filter has a mappable location. Try a different tag, or run a new search.</p>
+    </div>`;
+}
+
 function ensureMapCanvas() {
   if (mapCanvasEl && mapEl.contains(mapCanvasEl)) return;
   mapEl.innerHTML = '';
@@ -520,22 +577,46 @@ function mapInfoWindowHtml(record, tag) {
     </div>`;
 }
 
+// FIX 4 (Task 8 follow-up): module-scoped sequence token guarding against
+// overlapping renderMap() calls (e.g. rapid filter clicks while a previous
+// call is still awaiting the SDK/library load). Each call claims the next
+// number; after every await, a call whose number no longer matches the
+// latest-issued one knows a newer call has superseded it and bails out
+// without touching gmap/mapMarkers/the DOM.
+let renderMapSeq = 0;
+
 // Renders one marker per record with finite lat/lng, colored by its
-// strongest tag; fits bounds to the markers (or a fallback center/zoom when
-// there are none). Falls back to renderMapFallback() on any load/SDK error
-// so a missing/invalid key never shows a broken map.
+// strongest tag; fits bounds to the markers. Zero geocoded records shows the
+// empty-state panel (FIX 3) instead of a blank basemap. Falls back to
+// renderMapFallback() on any load/SDK error so a missing/invalid key never
+// shows a broken map. Stale/superseded calls bail out (FIX 4) — see
+// renderMapSeq above.
 export async function renderMap(records) {
+  const mySeq = ++renderMapSeq;
+
+  const withLocation = (records || []).filter(
+    (r) => Number.isFinite(r.lat) && Number.isFinite(r.lng)
+  );
+
+  if (withLocation.length === 0) {
+    renderMapEmpty();
+    return;
+  }
+
   let maps;
   try {
     maps = await loadGoogleMaps();
   } catch (err) {
+    if (mySeq !== renderMapSeq) return; // a newer renderMap() call superseded this one
     renderMapFallback(err);
     return;
   }
+  if (mySeq !== renderMapSeq) return; // superseded while awaiting the SDK load
 
   try {
     const { Map } = await maps.importLibrary('maps');
     const { AdvancedMarkerElement, PinElement } = await maps.importLibrary('marker');
+    if (mySeq !== renderMapSeq) return; // superseded while awaiting the libraries
 
     ensureMapCanvas();
     if (!gmap) {
@@ -550,9 +631,6 @@ export async function renderMap(records) {
 
     clearMapMarkers();
 
-    const withLocation = (records || []).filter(
-      (r) => Number.isFinite(r.lat) && Number.isFinite(r.lng)
-    );
     const bounds = new google.maps.LatLngBounds();
 
     withLocation.forEach((record) => {
@@ -577,16 +655,14 @@ export async function renderMap(records) {
       bounds.extend({ lat: record.lat, lng: record.lng });
     });
 
-    if (withLocation.length === 0) {
-      gmap.setCenter(MAP_DEFAULT_CENTER);
-      gmap.setZoom(MAP_DEFAULT_ZOOM);
-    } else if (withLocation.length === 1) {
+    if (withLocation.length === 1) {
       gmap.setCenter(bounds.getCenter());
       gmap.setZoom(13);
     } else {
       gmap.fitBounds(bounds, 48);
     }
   } catch (err) {
+    if (mySeq !== renderMapSeq) return; // superseded — don't clobber a newer call's map with a fallback
     renderMapFallback(err);
   }
 }
@@ -701,7 +777,24 @@ function handleKeySubmit(event) {
     keyInput.focus();
     return;
   }
+
+  const previousKey = getApiKey();
   saveApiKey(value);
+
+  // FIX 2 (Task 8 follow-up): Google's bootstrap loader binds the API key
+  // into the injected <script> the FIRST time it's injected (see
+  // injectGoogleMapsBootstrap) — swapping localStorage's key afterward
+  // doesn't re-authenticate an already-loaded SDK. Since users will often
+  // enter a bad key once and fix it via "Change key", a genuine key CHANGE
+  // (there was a different key stored before) needs a full reload so the
+  // next SDK load picks up the corrected key. First-time entry (no prior
+  // key) doesn't need this — nothing has loaded yet. Reload only happens
+  // AFTER the new key is persisted above.
+  if (previousKey && previousKey !== value) {
+    location.reload();
+    return;
+  }
+
   showApp();
 }
 
