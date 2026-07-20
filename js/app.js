@@ -31,6 +31,7 @@ const keyGate = document.getElementById('key-gate');
 const mainApp = document.getElementById('main-app');
 const keyForm = document.getElementById('key-form');
 const keyInput = document.getElementById('key-input');
+const keyToggleVisibility = document.getElementById('key-toggle-visibility');
 const keyError = document.getElementById('key-error');
 const changeKeyBtn = document.getElementById('change-key-btn');
 
@@ -68,6 +69,15 @@ function updateRadiusDisplay() {
   radiusMetersEl.textContent = meters.toLocaleString('en-US');
   const pct = ((miles - min) / (max - min)) * 100;
   radiusSlider.style.setProperty('--fill', `${pct}%`);
+}
+
+function toggleKeyVisibility() {
+  const isHidden = keyInput.type === 'password';
+  keyInput.type = isHidden ? 'text' : 'password';
+  keyToggleVisibility.textContent = isHidden ? 'Hide' : 'Show';
+  keyToggleVisibility.setAttribute('aria-label', isHidden ? 'Hide API key' : 'Show API key');
+  keyToggleVisibility.setAttribute('aria-pressed', String(isHidden));
+  keyInput.focus({ preventScroll: true });
 }
 
 function handleCategoryChange() {
@@ -136,6 +146,7 @@ handleCategoryChange();
 renderInitialState();
 
 keyForm.addEventListener('submit', handleKeySubmit);
+keyToggleVisibility.addEventListener('click', toggleKeyVisibility);
 changeKeyBtn.addEventListener('click', showGate);
 categorySelect.addEventListener('change', handleCategoryChange);
 radiusSlider.addEventListener('input', updateRadiusDisplay);
