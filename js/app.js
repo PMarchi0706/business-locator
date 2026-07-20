@@ -2,11 +2,36 @@
 // results table with tag filters and column sorting (Task 7), the map
 // (Task 8), and live Google Places search + CSV export (Task 9).
 
-import { scoreBusiness, mapPlaceResult, toCSV } from './leadLogic.js';
+import {
+  scoreBusiness, mapPlaceResult, toCSV,
+  STATUSES, outreachKey, setOutreachEntry, applyOutreach,
+} from './leadLogic.js';
 
 const STORAGE_KEY = 'bl_google_api_key';
+const OUTREACH_STORAGE_KEY = 'bl_outreach';
 const CUSTOM_CATEGORY_VALUE = '__custom__';
 const MILES_TO_METERS = 1609.34;
+
+// --- Outreach persistence (Task C) ---
+//
+// One JSON object in localStorage, keyed by outreachKey(record) (the Google
+// Place ID, or a name|address fallback — see leadLogic.js). Tolerant of a
+// missing key or corrupt JSON: both just fall back to an empty map rather
+// than throwing during startup.
+function loadOutreach() {
+  try {
+    const raw = localStorage.getItem(OUTREACH_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveOutreach(map) {
+  localStorage.setItem(OUTREACH_STORAGE_KEY, JSON.stringify(map));
+}
 
 export const CATEGORIES = [
   { value: 'plumber', label: 'Plumber' },
@@ -56,6 +81,68 @@ const TAG_META = {
   },
 };
 
+// Outreach status → color mapping (Task C). New reads neutral/unstarted;
+// Contacted picks up the site's ember accent (an action has been taken);
+// Interested is teal (positive momentum); Not a fit is a muted, dim red —
+// distinct from ember so it never reads as "hot" — a closed-out negative;
+// Closed is moss green — a calm, positive "done" that doesn't compete with
+// the ember-hot signal badges in the first column.
+const STATUS_META = {
+  New: { select: 'border-white/15 bg-white/5 text-muted' },
+  Contacted: { select: 'border-ember/35 bg-ember/15 text-ember-bright' },
+  Interested: { select: 'border-teal/35 bg-teal/15 text-teal-bright' },
+  'Not a fit': { select: 'border-rose/35 bg-rose/15 text-rose-bright' },
+  Closed: { select: 'border-moss/35 bg-moss/15 text-moss-bright' },
+};
+
+const STATUS_SELECT_BASE =
+  'status-select w-full min-w-[112px] cursor-pointer appearance-none rounded-full border px-3 py-1.5 pr-7 font-mono text-[11px] font-medium uppercase tracking-[0.05em] ' +
+  'transition-[transform,box-shadow,background-color,border-color,color,filter] duration-150 ease-out hover:brightness-110 active:scale-[0.96] active:brightness-95 ' +
+  'focus:outline-none focus-visible:ring-2 focus-visible:ring-teal focus-visible:ring-offset-2 focus-visible:ring-offset-charcoal';
+
+function statusSelectClasses(status) {
+  const meta = STATUS_META[status] || STATUS_META.New;
+  return `${STATUS_SELECT_BASE} ${meta.select}`;
+}
+
+const NOTES_INPUT_CLASSES =
+  'notes-input w-full min-w-[130px] rounded-lg border border-white/10 bg-ink/50 px-3 py-2 text-[12.5px] text-paper shadow-inner placeholder:text-muted/40 ' +
+  'transition-colors duration-150 hover:border-white/20 hover:bg-ink/70 active:border-ember/50 active:bg-ink ' +
+  'focus:outline-none focus-visible:ring-2 focus-visible:ring-ember focus-visible:ring-offset-2 focus-visible:ring-offset-charcoal';
+
+function statusSelectHtml(record) {
+  const key = outreachKey(record);
+  const options = STATUSES.map((s) => (
+    `<option value="${escapeHtml(s)}" ${s === record.status ? 'selected' : ''}>${escapeHtml(s)}</option>`
+  )).join('');
+  return `
+    <div class="relative inline-block w-full">
+      <select
+        data-outreach-key="${escapeHtml(key)}"
+        data-field="status"
+        aria-label="Outreach status for ${escapeHtml(record.name)}"
+        class="${statusSelectClasses(record.status)}"
+      >${options}</select>
+      <svg class="pointer-events-none absolute right-2.5 top-1/2 h-3 w-3 -translate-y-1/2 opacity-70" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+        <path d="M5 7.5L10 12.5L15 7.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+      </svg>
+    </div>`;
+}
+
+function notesInputHtml(record) {
+  const key = outreachKey(record);
+  return `
+    <input
+      type="text"
+      data-outreach-key="${escapeHtml(key)}"
+      data-field="notes"
+      value="${escapeHtml(record.notes)}"
+      placeholder="notes — callback Fri…"
+      aria-label="Notes for ${escapeHtml(record.name)}"
+      class="${NOTES_INPUT_CLASSES}"
+    />`;
+}
+
 const LINK_CLASSES =
   'inline-flex items-center gap-1 rounded-sm text-teal underline decoration-teal/40 underline-offset-4 ' +
   'transition-colors duration-150 hover:text-teal-bright hover:decoration-teal active:text-teal-bright/80 ' +
@@ -72,6 +159,8 @@ export const state = {
   hasSearched: false,   // true once a live search has actually run — distinguishes
                          // the first-run "No searches yet" empty state from a
                          // genuine zero-result search (FIX 2, code review follow-up)
+  outreach: loadOutreach(), // { [outreachKey]: { status, notes } }, persisted to
+                             // localStorage — see loadOutreach/saveOutreach above.
 };
 
 function escapeHtml(value) {
@@ -122,7 +211,11 @@ function getVisibleRecords() {
   const base = state.filterTag === 'All'
     ? state.records
     : state.records.filter((r) => r.tags.includes(state.filterTag));
-  return [...base].sort(compareRecords);
+  const sorted = [...base].sort(compareRecords);
+  // Re-derive status/notes from the persisted outreach map on every render —
+  // this is what makes outreach survive a re-search or a filter/sort change:
+  // state.outreach (not the record objects) is the single source of truth.
+  return applyOutreach(sorted, state.outreach);
 }
 
 function chipHtml(tag, count, active) {
@@ -200,7 +293,9 @@ function rowHtml(record) {
       <td class="py-4 px-3 align-top whitespace-nowrap font-mono text-[13px]">${websiteCell}</td>
       <td class="py-4 px-3 align-top text-right whitespace-nowrap font-mono text-[13px] text-paper">${ratingCell}</td>
       <td class="py-4 px-3 align-top text-right whitespace-nowrap font-mono text-[13px] text-muted">${reviewsCell}</td>
-      <td class="py-4 pl-3 pr-5 align-top text-right whitespace-nowrap font-mono text-[13px]">${mapsCell}</td>
+      <td class="py-4 px-3 align-top text-right whitespace-nowrap font-mono text-[13px]">${mapsCell}</td>
+      <td class="py-4 px-3 align-top">${statusSelectHtml(record)}</td>
+      <td class="py-4 pl-3 pr-5 align-top">${notesInputHtml(record)}</td>
     </tr>`;
 }
 
@@ -239,7 +334,7 @@ function resultsBlockHtml() {
     ? emptyPanelHtml('No leads match this filter', 'Try a different tag, or select "All" to see every result.')
     : `
       <div class="table-scroll overflow-x-auto rounded-2xl border border-white/5 bg-charcoal shadow-card">
-        <table class="w-full min-w-[900px] border-collapse text-left">
+        <table class="w-full min-w-[1080px] border-collapse text-left">
           <thead>
             <tr class="border-b border-white/10 bg-ink/30">
               ${plainHeaderHtml('Signal')}
@@ -249,6 +344,8 @@ function resultsBlockHtml() {
               ${sortHeaderHtml('Rating', 'rating', 'right')}
               ${sortHeaderHtml('Reviews', 'reviewCount', 'right')}
               ${plainHeaderHtml('Google Maps', 'right')}
+              ${plainHeaderHtml('Status')}
+              ${plainHeaderHtml('Notes')}
             </tr>
           </thead>
           <tbody>${state.filteredRecords.map(rowHtml).join('')}</tbody>
@@ -988,6 +1085,45 @@ function handleExportCsv() {
   URL.revokeObjectURL(url);
 }
 
+// Debounce timers for notes writes, one per outreach key, so rapid keystrokes
+// don't hammer localStorage — see handleResultsInput below.
+const notesDebounceTimers = new Map();
+const NOTES_DEBOUNCE_MS = 300;
+
+// Status changes persist immediately: compute the outreach key, merge the
+// patch into state.outreach (pure — setOutreachEntry returns a new map),
+// save it, then re-style just this <select> in place. Crucially this does
+// NOT call update()/re-render the table, so a notes field mid-edit elsewhere
+// in the table never loses focus because of a status change on another row.
+function handleResultsChange(event) {
+  const select = event.target.closest('[data-field="status"]');
+  if (!select) return;
+  const key = select.dataset.outreachKey;
+  const status = select.value;
+  state.outreach = setOutreachEntry(state.outreach, key, { status });
+  saveOutreach(state.outreach);
+  select.className = statusSelectClasses(status);
+}
+
+// Notes persist on a debounce (~300ms after the user stops typing) and,
+// critically, never trigger a table rebuild — only state.outreach and
+// localStorage are touched. Because the table is rendered via innerHTML,
+// rebuilding it on every keystroke would tear down and recreate the <input>
+// the user is actively typing into, dropping focus/caret position. Skipping
+// the rebuild here is what keeps focus intact.
+function handleResultsInput(event) {
+  const input = event.target.closest('[data-field="notes"]');
+  if (!input) return;
+  const key = input.dataset.outreachKey;
+  const notes = input.value;
+  window.clearTimeout(notesDebounceTimers.get(key));
+  notesDebounceTimers.set(key, window.setTimeout(() => {
+    state.outreach = setOutreachEntry(state.outreach, key, { notes });
+    saveOutreach(state.outreach);
+    notesDebounceTimers.delete(key);
+  }, NOTES_DEBOUNCE_MS));
+}
+
 function handleResultsClick(event) {
   const sortBtn = event.target.closest('[data-sort-key]');
   if (sortBtn) {
@@ -1021,4 +1157,6 @@ categorySelect.addEventListener('change', handleCategoryChange);
 radiusSlider.addEventListener('input', updateRadiusDisplay);
 searchForm.addEventListener('submit', handleSearchSubmit);
 resultsSection.addEventListener('click', handleResultsClick);
+resultsSection.addEventListener('change', handleResultsChange);
+resultsSection.addEventListener('input', handleResultsInput);
 mapToggleBtn.addEventListener('click', handleMapToggleClick);
