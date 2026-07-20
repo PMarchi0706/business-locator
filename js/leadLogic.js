@@ -73,3 +73,21 @@ export function toCSV(records) {
   ].map(csvCell).join(','));
   return [CSV_HEADER.join(','), ...rows].join('\n');
 }
+
+export const STATUSES = ['New', 'Contacted', 'Interested', 'Not a fit', 'Closed'];
+
+export function outreachKey(record) {
+  return record.id ? record.id : `${record.name}|${record.address}`;
+}
+
+export function setOutreachEntry(map, key, patch) {
+  const current = map[key] || { status: 'New', notes: '' };
+  return { ...map, [key]: { ...current, ...patch } };
+}
+
+export function applyOutreach(records, map) {
+  return records.map((r) => {
+    const entry = map[outreachKey(r)] || {};
+    return { ...r, status: entry.status || 'New', notes: entry.notes || '' };
+  });
+}

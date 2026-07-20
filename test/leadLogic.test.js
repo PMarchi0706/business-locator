@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { scoreBusiness, mapPlaceResult, toCSV } from '../js/leadLogic.js';
+import { scoreBusiness, mapPlaceResult, toCSV, STATUSES, outreachKey, setOutreachEntry, applyOutreach } from '../js/leadLogic.js';
 
 test('no website is hottest', () => {
   const r = scoreBusiness({ website: null, phone: null, rating: 4.5, reviewCount: 50 });
@@ -95,4 +95,33 @@ test('csv guards against formula injection', () => {
   const cells = row.split(',');
   assert.equal(cells[0], "'=Ace Plumbing");
   assert.equal(cells[3], "'+1 555-0100");
+});
+
+test('STATUSES has the five statuses in order', () => {
+  assert.deepEqual(STATUSES, ['New','Contacted','Interested','Not a fit','Closed']);
+});
+
+test('outreachKey prefers id, falls back to name|address', () => {
+  assert.equal(outreachKey({ id: 'places/abc', name: 'X', address: 'Y' }), 'places/abc');
+  assert.equal(outreachKey({ id: null, name: 'X', address: 'Y' }), 'X|Y');
+});
+
+test('setOutreachEntry merges without mutating', () => {
+  const map = { a: { status: 'New', notes: '' } };
+  const next = setOutreachEntry(map, 'a', { status: 'Contacted' });
+  assert.equal(next.a.status, 'Contacted');
+  assert.equal(next.a.notes, '');
+  assert.equal(map.a.status, 'New'); // original unchanged
+  const created = setOutreachEntry(map, 'b', { notes: 'hi' });
+  assert.equal(created.b.notes, 'hi');
+});
+
+test('applyOutreach enriches records with status/notes and defaults', () => {
+  const records = [{ id: 'places/abc', name: 'X', address: 'Y' }, { id: 'places/def', name: 'Z', address: 'W' }];
+  const map = { 'places/abc': { status: 'Interested', notes: 'called' } };
+  const [a, b] = applyOutreach(records, map);
+  assert.equal(a.status, 'Interested');
+  assert.equal(a.notes, 'called');
+  assert.equal(b.status, 'New');
+  assert.equal(b.notes, '');
 });
