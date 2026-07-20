@@ -69,6 +69,9 @@ export const state = {
   sortKey: 'heat',
   sortDir: 'desc',
   filteredRecords: [],  // currently visible rows — what Task 8/9 should consume
+  hasSearched: false,   // true once a live search has actually run — distinguishes
+                         // the first-run "No searches yet" empty state from a
+                         // genuine zero-result search (FIX 2, code review follow-up)
 };
 
 function escapeHtml(value) {
@@ -79,6 +82,17 @@ function escapeHtml(value) {
 
 function telHref(phone) {
   return phone.replace(/[^\d+]/g, '');
+}
+
+// Defensive scheme allowlist for URLs coming out of Google's API responses
+// (record.website / record.mapsUri) before they're written into an href.
+// Google only ever returns http(s) URLs here, but this keeps a malformed or
+// tampered value (e.g. "javascript:" or "data:") from ever being emitted as
+// a clickable link — callers fall back to rendering it as plain, non-link
+// text when this returns null.
+function safeHref(url) {
+  if (typeof url === 'string' && /^https?:\/\//i.test(url)) return url;
+  return null;
 }
 
 function primaryTag(tags) {
@@ -154,8 +168,9 @@ function rowHtml(record) {
     ? `<a href="tel:${telHref(record.phone)}" class="${LINK_CLASSES}">${escapeHtml(record.phone)}</a>`
     : `<span class="text-muted">&mdash;</span>`;
 
-  const websiteCell = record.website
-    ? `<a href="${escapeHtml(record.website)}" target="_blank" rel="noopener" class="${LINK_CLASSES}">Open site &#8599;</a>`
+  const websiteHref = safeHref(record.website);
+  const websiteCell = websiteHref
+    ? `<a href="${escapeHtml(websiteHref)}" target="_blank" rel="noopener" class="${LINK_CLASSES}">Open site &#8599;</a>`
     : `<span class="font-mono text-[11px] uppercase tracking-[0.08em] text-muted">NONE</span>`;
 
   const ratingCell = record.rating != null
@@ -164,8 +179,9 @@ function rowHtml(record) {
 
   const reviewsCell = record.reviewCount != null ? record.reviewCount.toLocaleString('en-US') : '&mdash;';
 
-  const mapsCell = record.mapsUri
-    ? `<a href="${escapeHtml(record.mapsUri)}" target="_blank" rel="noopener" class="${LINK_CLASSES}">Open in Google Maps &#8599;</a>`
+  const mapsHref = safeHref(record.mapsUri);
+  const mapsCell = mapsHref
+    ? `<a href="${escapeHtml(mapsHref)}" target="_blank" rel="noopener" class="${LINK_CLASSES}">Open in Google Maps &#8599;</a>`
     : `<span class="text-muted">&mdash;</span>`;
 
   return `
@@ -198,10 +214,15 @@ function emptyPanelHtml(title, body) {
 
 function resultsBlockHtml() {
   if (state.records.length === 0) {
-    return emptyPanelHtml(
-      'No searches yet',
-      'Run a search above and qualifying leads will show up here, ranked by how strongly they need a website.'
-    );
+    return state.hasSearched
+      ? emptyPanelHtml(
+          'No leads found',
+          "That search didn't turn up any businesses. Try a broader area or a different category."
+        )
+      : emptyPanelHtml(
+          'No searches yet',
+          'Run a search above and qualifying leads will show up here, ranked by how strongly they need a website.'
+        );
   }
 
   const chips = ['All', ...TAGS].map((tag) => {
@@ -826,7 +847,7 @@ function showSearchStatus(message) {
 function describeSearchError(err) {
   if (mapsAuthFailure) {
     mapsAuthFailure = false;
-    return "Your API key was rejected by Google. Double-check it under \"Change key\", and make sure the Places API (New) and Maps JavaScript API are both enabled for it.";
+    return "Your API key was rejected by Google. Double-check it under \"Change key\", and make sure the Places API (New), Maps JavaScript API, and Geocoding API are all enabled for it.";
   }
 
   const message = String(err && err.message ? err.message : err || '');
@@ -928,6 +949,8 @@ async function handleSearchSubmit(event) {
       const { Place } = await google.maps.importLibrary('places');
       return fetchPlaces({ location, category, radiusMeters, Place });
     })(), SEARCH_TIMEOUT_MS, 'search-timeout');
+
+    state.hasSearched = true;
 
     if (records.length === 0) {
       renderResults([]);

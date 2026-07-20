@@ -81,3 +81,15 @@ test('csv escapes commas and quotes', () => {
   assert.ok(row.includes('"Smith, Jones & Co ""The Best"""'));
   assert.ok(row.includes('NO WEBSITE;WEAK PRESENCE'));
 });
+
+test('csv guards against formula injection', () => {
+  const csv = toCSV([{
+    name: '=Ace Plumbing', category: null, address: null,
+    phone: '+1 555-0100', website: null, rating: null, reviewCount: null,
+    tags: [], heat: 0, mapsUri: null,
+  }]);
+  const row = csv.trim().split('\n')[1];
+  const cells = row.split(',');
+  assert.equal(cells[0], "'=Ace Plumbing");
+  assert.equal(cells[3], "'+1 555-0100");
+});

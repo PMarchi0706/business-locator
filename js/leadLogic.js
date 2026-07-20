@@ -53,8 +53,13 @@ export function mapPlaceResult(place) {
 
 const CSV_HEADER = ['Name','Category','Address','Phone','Website','Rating','Reviews','Tags','Heat','Google Maps'];
 
+// Leading =, +, -, @, tab, or CR make Excel/Google Sheets treat the cell as
+// a formula (CSV formula injection). Prefixing with an apostrophe forces
+// text interpretation — the standard mitigation — before the existing
+// quote/comma/newline escaping runs.
 function csvCell(value) {
-  const s = value == null ? '' : String(value);
+  let s = value == null ? '' : String(value);
+  if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
   if (/[",\n]/.test(s)) return '"' + s.replace(/"/g, '""') + '"';
   return s;
 }
