@@ -40,7 +40,7 @@ Billing must be enabled to use the Google Maps APIs. This is how Google prevents
 
 ## Step 3: Enable the Required APIs
 
-The Business Locator tool needs two APIs: **Places API (New)** and **Maps JavaScript API**.
+The Business Locator tool needs three APIs: **Places API (New)**, **Maps JavaScript API**, and **Geocoding API**.
 
 1. On the left sidebar, click **APIs & Services** > **Library**.
 2. Search for **"Places API"** in the search bar.
@@ -51,8 +51,12 @@ The Business Locator tool needs two APIs: **Places API (New)** and **Maps JavaSc
 7. Search for **"Maps JavaScript API"**.
 8. Click on it and click the blue **Enable** button.
 9. Wait for it to enable.
+10. Click the back button or go back to **APIs & Services** > **Library** one more time.
+11. Search for **"Geocoding API"**. This one powers the "search radius" feature — it turns the location you type into a map point so results can be limited to a radius.
+12. Click on it and click the blue **Enable** button.
+13. Wait for it to enable.
 
-Both APIs are now enabled.
+All three APIs are now enabled.
 
 ---
 
@@ -70,7 +74,7 @@ You now have an API key. Keep it private—don't share it in emails or on the in
 
 ## Step 5: Restrict Your API Key
 
-Restricting your key protects it from misuse. You'll limit it to work only on your localhost address and only for the two APIs you just enabled.
+Restricting your key protects it from misuse. You'll limit it to work only on your localhost address and only for the three APIs you just enabled.
 
 ### Restrict to Your Website
 
@@ -87,8 +91,9 @@ Restricting your key protects it from misuse. You'll limit it to work only on yo
 2. Select **Restrict key** (if not already selected).
 3. Check **Places API (New)**.
 4. Check **Maps JavaScript API**.
-5. Uncheck any other APIs.
-6. Click **Save** at the bottom.
+5. Check **Geocoding API**.
+6. Uncheck any other APIs.
+7. Click **Save** at the bottom.
 
 Your key is now restricted and safe.
 
@@ -142,7 +147,7 @@ You're done. If anything unusual happens, you'll get an email immediately.
 
 Google changes free-tier limits and pricing periodically. The amounts and limits mentioned in this guide may have changed. **Before relying on the tool heavily:**
 
-1. Visit [Google Cloud's pricing page for Places API](https://cloud.google.com/maps-platform/pricing) and [Maps JavaScript API](https://cloud.google.com/maps-platform/pricing).
+1. Visit [Google Cloud's pricing page](https://cloud.google.com/maps-platform/pricing) and check the current pricing for Places API, Maps JavaScript API, and Geocoding API.
 2. Check the current **free monthly allowance**.
 3. Compare it to your expected usage.
 
@@ -153,7 +158,7 @@ Don't worry—the quota cap you set in Step 6 protects you regardless. Google wi
 ## Troubleshooting
 
 ### "The API key is invalid" or the tool doesn't work:
-- Double-check that you **enabled both APIs** (Places API (New) AND Maps JavaScript API).
+- Double-check that you **enabled all three APIs** (Places API (New), Maps JavaScript API, AND Geocoding API).
 - Make sure you **enabled billing** on your project.
 - Wait 5–10 minutes—sometimes it takes a moment for APIs to activate.
 - Refresh your browser.

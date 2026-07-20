@@ -855,7 +855,8 @@ function describeSearchError(err) {
 // (bad geocode, library hiccup) is swallowed by the caller; search still
 // proceeds on the text query alone.
 async function geocodeLocation(locationText) {
-  const { Geocoder } = await google.maps.importLibrary('geocoding');
+  const maps = await loadGoogleMaps(['geocoding']);
+  const { Geocoder } = await maps.importLibrary('geocoding');
   const geocoder = new Geocoder();
   const { results } = await geocoder.geocode({ address: locationText });
   const loc = results && results[0] && results[0].geometry && results[0].geometry.location;
