@@ -52,7 +52,7 @@ export function mapPlaceResult(place) {
   };
 }
 
-const CSV_HEADER = ['Name','Category','Address','Phone','Website','Rating','Reviews','Tags','Heat','Google Maps'];
+const CSV_HEADER = ['Name','Category','Address','Phone','Website','Rating','Reviews','Tags','Heat','Google Maps','Status','Notes'];
 
 // Leading =, +, -, @, tab, or CR make Excel/Google Sheets treat the cell as
 // a formula (CSV formula injection). Prefixing with an apostrophe forces
@@ -70,6 +70,7 @@ export function toCSV(records) {
     r.name, r.category, r.address, r.phone,
     r.website ?? 'NONE', r.rating, r.reviewCount,
     (r.tags || []).join(';'), r.heat, r.mapsUri,
+    r.status, r.notes,
   ].map(csvCell).join(','));
   return [CSV_HEADER.join(','), ...rows].join('\n');
 }

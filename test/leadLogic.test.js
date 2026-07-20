@@ -69,7 +69,7 @@ test('csv header and a row', () => {
     tags: ['NO WEBSITE'], heat: 3, mapsUri: 'https://maps.google.com/?cid=1',
   }]);
   const lines = csv.trim().split('\n');
-  assert.equal(lines[0], 'Name,Category,Address,Phone,Website,Rating,Reviews,Tags,Heat,Google Maps');
+  assert.equal(lines[0], 'Name,Category,Address,Phone,Website,Rating,Reviews,Tags,Heat,Google Maps,Status,Notes');
   assert.ok(lines[1].includes('Joe Plumbing'));
   assert.ok(lines[1].includes('NONE'));
 });
@@ -95,6 +95,19 @@ test('csv guards against formula injection', () => {
   const cells = row.split(',');
   assert.equal(cells[0], "'=Ace Plumbing");
   assert.equal(cells[3], "'+1 555-0100");
+});
+
+test('csv includes status and notes columns', () => {
+  const csv = toCSV([{
+    name: 'Joe Plumbing', category: 'plumber', address: '1 Main St',
+    phone: '555-0100', website: null, rating: 4.2, reviewCount: 33,
+    tags: ['NO WEBSITE'], heat: 3, mapsUri: 'https://maps.google.com/?cid=1',
+    status: 'Contacted', notes: 'called Tue',
+  }]);
+  const lines = csv.trim().split('\n');
+  assert.equal(lines[0], 'Name,Category,Address,Phone,Website,Rating,Reviews,Tags,Heat,Google Maps,Status,Notes');
+  assert.ok(lines[1].includes('Contacted'));
+  assert.ok(lines[1].includes('called Tue'));
 });
 
 test('STATUSES has the five statuses in order', () => {

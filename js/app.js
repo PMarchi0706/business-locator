@@ -153,6 +153,7 @@ const LINK_CLASSES =
 export const state = {
   records: [],          // full scored set from the last renderResults() call
   filterTag: 'All',
+  statusFilter: 'All',  // outreach status filter — a second, independent axis from filterTag
   sortKey: 'heat',
   sortDir: 'desc',
   filteredRecords: [],  // currently visible rows — what Task 8/9 should consume
@@ -207,7 +208,13 @@ function compareRecords(a, b) {
   return sortDir === 'asc' ? cmp : -cmp;
 }
 
-function getVisibleRecords() {
+// Signal-tag filter + sort + outreach enrichment, WITHOUT the status filter
+// applied yet. Exposed separately (rather than inlined in getVisibleRecords)
+// so the status filter's option counts can reflect "how many of the
+// currently tag-filtered rows have each status" — i.e. the counts update
+// live as the tag chip selection changes, same as the tag chips' own counts
+// reacting to context.
+function getTagFilteredEnriched() {
   const base = state.filterTag === 'All'
     ? state.records
     : state.records.filter((r) => r.tags.includes(state.filterTag));
@@ -216,6 +223,17 @@ function getVisibleRecords() {
   // this is what makes outreach survive a re-search or a filter/sort change:
   // state.outreach (not the record objects) is the single source of truth.
   return applyOutreach(sorted, state.outreach);
+}
+
+function getVisibleRecords() {
+  const enriched = getTagFilteredEnriched();
+  // Status filter is a second, independent axis from the signal-tag chips —
+  // it can only be applied AFTER enrichment, since status lives on the
+  // outreach map, not the raw record. Both filters compose: a row must pass
+  // the tag filter (already applied above) AND match the selected status.
+  return state.statusFilter === 'All'
+    ? enriched
+    : enriched.filter((r) => r.status === state.statusFilter);
 }
 
 function chipHtml(tag, count, active) {
@@ -231,6 +249,42 @@ function chipHtml(tag, count, active) {
       aria-pressed="${active}"
       class="inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 font-mono text-[11px] font-medium uppercase tracking-[0.06em] transition-[transform,box-shadow,background-color,border-color,color,filter] duration-150 ease-out hover:brightness-110 active:scale-[0.96] active:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal focus-visible:ring-offset-2 focus-visible:ring-offset-charcoal ${active ? activeClasses : idleClasses}"
     >${escapeHtml(label)}<span class="rounded-full bg-black/20 px-1.5 py-0.5 text-[10px] ${active ? 'opacity-90' : 'opacity-70'}">${count}</span></button>`;
+}
+
+// Status filter select — a compact, labeled control kept visually distinct
+// from the signal-tag chips above it (plain select vs. pill buttons, its own
+// "Status" label, a hairline divider separating the two rows) so the two
+// filter axes never read as one control. Neutral/muted styling (no per-
+// status color) reinforces that this is a filter, not a status badge —
+// STATUS_META coloring stays reserved for the per-row select in the table.
+const STATUS_FILTER_SELECT_CLASSES =
+  'w-full min-w-[168px] cursor-pointer appearance-none rounded-full border border-white/10 bg-ink/40 px-3.5 py-1.5 pr-8 font-mono text-[11px] font-medium uppercase tracking-[0.05em] text-muted ' +
+  'transition-[transform,box-shadow,background-color,border-color,color] duration-150 ease-out hover:border-teal/40 hover:bg-ink/70 hover:text-paper active:scale-[0.97] ' +
+  'focus:outline-none focus-visible:ring-2 focus-visible:ring-teal focus-visible:ring-offset-2 focus-visible:ring-offset-charcoal';
+
+function statusFilterHtml(enrichedRecords) {
+  const options = ['All', ...STATUSES].map((s) => {
+    const optCount = s === 'All'
+      ? enrichedRecords.length
+      : enrichedRecords.filter((r) => r.status === s).length;
+    const label = s === 'All' ? 'All statuses' : s;
+    return `<option value="${escapeHtml(s)}" ${state.statusFilter === s ? 'selected' : ''}>${escapeHtml(label)} (${optCount})</option>`;
+  }).join('');
+  return `
+    <div class="flex items-center gap-2">
+      <label for="status-filter-select" class="font-mono text-[10.5px] uppercase tracking-[0.1em] text-muted/70">Status</label>
+      <div class="relative inline-block">
+        <select
+          id="status-filter-select"
+          data-action="status-filter"
+          aria-label="Filter results by outreach status"
+          class="${STATUS_FILTER_SELECT_CLASSES}"
+        >${options}</select>
+        <svg class="pointer-events-none absolute right-2.5 top-1/2 h-3 w-3 -translate-y-1/2 opacity-70" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+          <path d="M5 7.5L10 12.5L15 7.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+      </div>
+    </div>`;
 }
 
 function sortHeaderHtml(label, key, align) {
@@ -327,6 +381,8 @@ function resultsBlockHtml() {
     return chipHtml(tag, count, state.filterTag === tag);
   }).join('');
 
+  const statusFilter = statusFilterHtml(getTagFilteredEnriched());
+
   const count = state.filteredRecords.length;
   const countLabel = `${count} lead${count === 1 ? '' : 's'}`;
 
@@ -370,8 +426,9 @@ function resultsBlockHtml() {
 
   return `
     <p class="font-mono text-[12px] uppercase tracking-[0.18em] text-ember">Results</p>
-    <div class="mt-3 flex flex-wrap items-center justify-between gap-3">
-      <div class="flex flex-wrap gap-2">${chips}</div>
+    <div class="mt-3 flex flex-wrap items-center gap-2">${chips}</div>
+    <div class="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-white/5 pt-3">
+      ${statusFilter}
       <div class="flex flex-wrap items-center gap-3">
         <p class="font-mono text-[12px] text-muted" role="status">${countLabel}</p>
         ${exportBtn}
@@ -407,6 +464,11 @@ export function applyFilter(tag) {
   update();
 }
 
+export function applyStatusFilter(status) {
+  state.statusFilter = status;
+  update();
+}
+
 function handleSortClick(key) {
   if (state.sortKey === key) {
     state.sortDir = state.sortDir === 'asc' ? 'desc' : 'asc';
@@ -420,6 +482,7 @@ function handleSortClick(key) {
 export function renderResults(records) {
   state.records = records.map((r) => ({ ...r, ...scoreBusiness(r) }));
   state.filterTag = 'All';
+  state.statusFilter = 'All';
   state.sortKey = 'heat';
   state.sortDir = 'desc';
   update();
@@ -1096,6 +1159,11 @@ const NOTES_DEBOUNCE_MS = 300;
 // NOT call update()/re-render the table, so a notes field mid-edit elsewhere
 // in the table never loses focus because of a status change on another row.
 function handleResultsChange(event) {
+  const statusFilterSelect = event.target.closest('[data-action="status-filter"]');
+  if (statusFilterSelect) {
+    applyStatusFilter(statusFilterSelect.value);
+    return;
+  }
   const select = event.target.closest('[data-field="status"]');
   if (!select) return;
   const key = select.dataset.outreachKey;
