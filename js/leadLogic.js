@@ -50,3 +50,20 @@ export function mapPlaceResult(place) {
     category: place.primaryType ?? null,
   };
 }
+
+const CSV_HEADER = ['Name','Category','Address','Phone','Website','Rating','Reviews','Tags','Heat','Google Maps'];
+
+function csvCell(value) {
+  const s = value == null ? '' : String(value);
+  if (/[",\n]/.test(s)) return '"' + s.replace(/"/g, '""') + '"';
+  return s;
+}
+
+export function toCSV(records) {
+  const rows = records.map((r) => [
+    r.name, r.category, r.address, r.phone,
+    r.website ?? 'NONE', r.rating, r.reviewCount,
+    (r.tags || []).join(';'), r.heat, r.mapsUri,
+  ].map(csvCell).join(','));
+  return [CSV_HEADER.join(','), ...rows].join('\n');
+}

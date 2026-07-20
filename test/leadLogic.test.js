@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { scoreBusiness, mapPlaceResult } from '../js/leadLogic.js';
+import { scoreBusiness, mapPlaceResult, toCSV } from '../js/leadLogic.js';
 
 test('no website is hottest', () => {
   const r = scoreBusiness({ website: null, phone: null, rating: 4.5, reviewCount: 50 });
@@ -57,4 +57,27 @@ test('missing fields become null', () => {
   assert.equal(r.phone, null);
   assert.equal(r.rating, null);
   assert.equal(r.reviewCount, null);
+});
+
+test('csv header and a row', () => {
+  const csv = toCSV([{
+    name: 'Joe Plumbing', category: 'plumber', address: '1 Main St',
+    phone: '555-0100', website: null, rating: 4.2, reviewCount: 33,
+    tags: ['NO WEBSITE'], heat: 3, mapsUri: 'https://maps.google.com/?cid=1',
+  }]);
+  const lines = csv.trim().split('\n');
+  assert.equal(lines[0], 'Name,Category,Address,Phone,Website,Rating,Reviews,Tags,Heat,Google Maps');
+  assert.ok(lines[1].includes('Joe Plumbing'));
+  assert.ok(lines[1].includes('NONE'));
+});
+
+test('csv escapes commas and quotes', () => {
+  const csv = toCSV([{
+    name: 'Smith, Jones & Co "The Best"', category: null, address: null,
+    phone: null, website: null, rating: null, reviewCount: null,
+    tags: ['NO WEBSITE','WEAK PRESENCE'], heat: 3, mapsUri: null,
+  }]);
+  const row = csv.trim().split('\n')[1];
+  assert.ok(row.includes('"Smith, Jones & Co ""The Best"""'));
+  assert.ok(row.includes('NO WEBSITE;WEAK PRESENCE'));
 });
