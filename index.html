@@ -327,7 +327,27 @@
              renderResults() again with live Google data in place of SAMPLE_RECORDS. -->
         <section id="results" class="mt-10"></section>
 
-        <div id="map" class="hidden mt-10 h-96 rounded-2xl border border-white/5"></div>
+        <!-- Map toggle + mount point (Task 8). #map holds either the live Google
+             Map (renderMap() in js/app.js) or a graceful fallback panel when no
+             API key is set / the SDK fails to load. -->
+        <div class="mt-8 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p class="font-mono text-[12px] uppercase tracking-[0.18em] text-ember">Map view</p>
+            <p class="mt-1 text-[13px] leading-[1.6] text-muted">See where each lead sits, pinned by signal.</p>
+          </div>
+          <button
+            id="map-toggle-btn"
+            type="button"
+            aria-expanded="false"
+            aria-controls="map"
+            class="inline-flex items-center gap-2 rounded-full border border-white/10 bg-ink/40 px-4 py-2 font-mono text-[12px] text-muted transition-colors duration-150 hover:border-teal/40 hover:text-teal active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal focus-visible:ring-offset-2 focus-visible:ring-offset-charcoal"
+          >
+            <span class="h-1.5 w-1.5 rounded-full bg-teal" aria-hidden="true"></span>
+            <span id="map-toggle-label">Show map</span>
+          </button>
+        </div>
+
+        <div id="map" class="hidden mt-4 h-96 overflow-hidden rounded-2xl border border-white/5 bg-charcoal shadow-card"></div>
       </div>
     </div>
   </main>

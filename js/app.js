@@ -325,6 +325,11 @@ function update() {
   state.filteredRecords = getVisibleRecords();
   resultsSection.innerHTML = resultsBlockHtml();
   attachScrollFade();
+  // Keep the map in sync with whatever's currently visible in the table —
+  // only bother re-rendering markers while the map panel is actually open.
+  if (mapVisible) {
+    renderMap(state.filteredRecords);
+  }
 }
 
 export function applyFilter(tag) {
@@ -358,6 +363,234 @@ export function saveApiKey(key) {
   localStorage.setItem(STORAGE_KEY, (key || '').trim());
 }
 
+// --- Map (Task 8) ---
+//
+// loadGoogleMaps() bootstraps the Google Maps JS SDK once and exposes
+// google.maps.importLibrary(...) for whoever needs it — this module loads
+// 'maps' + 'marker' for the pins below; Task 9 reuses the same loaded SDK to
+// importLibrary('places') for live search, no second script injection.
+//
+// renderMap() is defensive end to end: no key, a bad key, a network hiccup,
+// or any SDK exception all fall through to the same in-container fallback
+// panel rather than a blank/broken map. Real pin rendering can only be
+// confirmed once a live key exists (Task 9) — see task-8-report.md.
+
+// Marker colors mirror the table badges' accent color per tag (TAG_META
+// above), so the map and table read as one system.
+const MARKER_COLORS = {
+  'NO WEBSITE': '#FF8A42', // ember-bright — hottest
+  'NO SITE · CALLABLE': '#E8752C', // ember (co-occurs with NO WEBSITE; primaryTag() never surfaces this one — see Task 7 notes)
+  'WEAK PRESENCE': '#F0BE5C', // amber-bright
+  'HAS SITE — CHECK': '#4FBDB0', // teal
+};
+
+const MAP_DEFAULT_CENTER = { lat: 39.8283, lng: -98.5795 }; // continental US, used when no records have coordinates
+const MAP_DEFAULT_ZOOM = 4;
+// Google's public placeholder Map ID for vector-map features (required by
+// AdvancedMarkerElement). Swap for a real Map ID in Google Cloud Console if
+// custom cloud-based map styling is ever wanted.
+const MAP_ID = 'DEMO_MAP_ID';
+
+let googleMapsLoadPromise = null;
+let googleMapsLoadKey = null;
+
+// Google's SDK doesn't throw or reject anything on an invalid/restricted key
+// — it loads fine over the network, then asynchronously renders its own grey
+// "Oops! Something went wrong" box directly into the map div and calls this
+// global hook. We register it once so an invalid key still degrades to our
+// own fallback panel instead of Google's broken-looking default UI.
+window.gm_authFailure = () => {
+  googleMapsLoadPromise = null;
+  renderMapFallback(new Error('Google Maps auth failure (invalid or restricted API key).'));
+};
+
+// Injects Google's official inline bootstrap loader (unminified) once. This
+// defines window.google.maps.importLibrary, which lazily loads whichever
+// library each caller asks for — the mechanism Task 9 will reuse for
+// 'places' without touching this function.
+function injectGoogleMapsBootstrap(apiKey) {
+  if (window.google?.maps?.importLibrary) return;
+  ((g) => {
+    let h, a, k;
+    const p = 'The Google Maps JavaScript API';
+    const c = 'google', l = 'importLibrary', q = '__ib__';
+    const m = document;
+    let b = window;
+    b = b[c] || (b[c] = {});
+    const d = b.maps || (b.maps = {});
+    const r = new Set();
+    const e = new URLSearchParams();
+    const u = () => h || (h = new Promise(async (f, n) => {
+      a = m.createElement('script');
+      e.set('libraries', [...r] + '');
+      for (k in g) e.set(k.replace(/[A-Z]/g, (t) => '_' + t[0].toLowerCase()), g[k]);
+      e.set('callback', c + '.maps.' + q);
+      a.src = `https://maps.${c}apis.com/maps/api/js?` + e;
+      d[q] = f;
+      a.onerror = () => (h = n(Error(p + ' could not load.')));
+      a.nonce = m.querySelector('script[nonce]')?.nonce || '';
+      m.head.append(a);
+    }));
+    d[l] ? console.warn(p + ' only loads once. Ignoring:', g) : (d[l] = (f, ...n) => r.add(f) && u().then(() => d[l](f, ...n)));
+  })({ key: apiKey, v: 'weekly' });
+}
+
+// Idempotent: repeated calls with the same stored key share one in-flight/
+// resolved promise. If the key changes (e.g. via "Change key") the next call
+// starts a fresh load. Rejects immediately, without touching the DOM, when
+// no key is stored — callers decide how to degrade.
+export function loadGoogleMaps(libraries = ['maps', 'marker']) {
+  const key = getApiKey();
+  if (!key) {
+    return Promise.reject(new Error('missing-api-key'));
+  }
+  if (googleMapsLoadPromise && googleMapsLoadKey === key) {
+    return googleMapsLoadPromise;
+  }
+  googleMapsLoadKey = key;
+  googleMapsLoadPromise = (async () => {
+    injectGoogleMapsBootstrap(key);
+    await Promise.all(libraries.map((lib) => google.maps.importLibrary(lib)));
+    return google.maps;
+  })().catch((err) => {
+    googleMapsLoadPromise = null; // allow a retry (e.g. after the user fixes the key)
+    throw err;
+  });
+  return googleMapsLoadPromise;
+}
+
+let gmap = null;
+let mapCanvasEl = null;
+let mapMarkers = [];
+let mapInfoWindow = null;
+
+function mapPinIconSvg() {
+  return `
+    <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+      <path d="M10 2.5C6.96 2.5 4.5 4.96 4.5 8c0 4.5 5.5 9.5 5.5 9.5s5.5-5 5.5-9.5c0-3.04-2.46-5.5-5.5-5.5z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" />
+      <circle cx="10" cy="8" r="1.9" stroke="currentColor" stroke-width="1.4" />
+    </svg>`;
+}
+
+function renderMapFallback(reason) {
+  gmap = null;
+  mapCanvasEl = null;
+  mapMarkers = [];
+  mapInfoWindow = null;
+
+  const missingKey = !getApiKey();
+  const title = missingKey ? 'Map needs your Google API key' : 'Map unavailable';
+  const body = missingKey
+    ? 'Add a key with the Maps JavaScript API enabled to see color-coded pins here.'
+    : "Google Maps couldn't load right now — double-check your API key and connection, then reopen the map.";
+
+  mapEl.innerHTML = `
+    <div class="flex h-full flex-col items-center justify-center gap-3 px-6 text-center">
+      <span class="flex h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-ink/40 text-ember/70">
+        ${mapPinIconSvg()}
+      </span>
+      <p class="font-display text-base text-paper">${escapeHtml(title)}</p>
+      <p class="max-w-xs text-[13px] leading-[1.7] text-muted">${escapeHtml(body)}</p>
+    </div>`;
+
+  if (reason) console.warn('Business Locator map:', reason);
+}
+
+function ensureMapCanvas() {
+  if (mapCanvasEl && mapEl.contains(mapCanvasEl)) return;
+  mapEl.innerHTML = '';
+  mapCanvasEl = document.createElement('div');
+  mapCanvasEl.className = 'h-full w-full';
+  mapEl.appendChild(mapCanvasEl);
+}
+
+function clearMapMarkers() {
+  mapMarkers.forEach((m) => { m.map = null; });
+  mapMarkers = [];
+}
+
+function mapInfoWindowHtml(record, tag) {
+  const color = MARKER_COLORS[tag] || MARKER_COLORS['HAS SITE — CHECK'];
+  const phone = record.phone ? escapeHtml(record.phone) : 'No phone on file';
+  return `
+    <div style="font-family:'Space Grotesk',sans-serif;color:#12151A;min-width:170px;">
+      <p style="margin:0 0 4px;font-weight:600;font-size:14px;line-height:1.3;">${escapeHtml(record.name)}</p>
+      <p style="margin:0 0 6px;font-size:10.5px;font-weight:600;letter-spacing:0.05em;text-transform:uppercase;color:${color};">${escapeHtml(tag)}</p>
+      <p style="margin:0;font-size:12.5px;">${phone}</p>
+    </div>`;
+}
+
+// Renders one marker per record with finite lat/lng, colored by its
+// strongest tag; fits bounds to the markers (or a fallback center/zoom when
+// there are none). Falls back to renderMapFallback() on any load/SDK error
+// so a missing/invalid key never shows a broken map.
+export async function renderMap(records) {
+  let maps;
+  try {
+    maps = await loadGoogleMaps();
+  } catch (err) {
+    renderMapFallback(err);
+    return;
+  }
+
+  try {
+    const { Map } = await maps.importLibrary('maps');
+    const { AdvancedMarkerElement, PinElement } = await maps.importLibrary('marker');
+
+    ensureMapCanvas();
+    if (!gmap) {
+      gmap = new Map(mapCanvasEl, {
+        center: MAP_DEFAULT_CENTER,
+        zoom: MAP_DEFAULT_ZOOM,
+        mapId: MAP_ID,
+        clickableIcons: false,
+      });
+      mapInfoWindow = new google.maps.InfoWindow();
+    }
+
+    clearMapMarkers();
+
+    const withLocation = (records || []).filter(
+      (r) => Number.isFinite(r.lat) && Number.isFinite(r.lng)
+    );
+    const bounds = new google.maps.LatLngBounds();
+
+    withLocation.forEach((record) => {
+      const tag = primaryTag(record.tags || []);
+      const color = MARKER_COLORS[tag] || MARKER_COLORS['HAS SITE — CHECK'];
+      const pin = new PinElement({
+        background: color,
+        borderColor: 'rgba(18,21,26,0.55)',
+        glyphColor: 'rgba(18,21,26,0.85)',
+      });
+      const marker = new AdvancedMarkerElement({
+        map: gmap,
+        position: { lat: record.lat, lng: record.lng },
+        content: pin.element,
+        title: record.name,
+      });
+      marker.addListener('click', () => {
+        mapInfoWindow.setContent(mapInfoWindowHtml(record, tag));
+        mapInfoWindow.open({ anchor: marker, map: gmap });
+      });
+      mapMarkers.push(marker);
+      bounds.extend({ lat: record.lat, lng: record.lng });
+    });
+
+    if (withLocation.length === 0) {
+      gmap.setCenter(MAP_DEFAULT_CENTER);
+      gmap.setZoom(MAP_DEFAULT_ZOOM);
+    } else if (withLocation.length === 1) {
+      gmap.setCenter(bounds.getCenter());
+      gmap.setZoom(13);
+    } else {
+      gmap.fitBounds(bounds, 48);
+    }
+  } catch (err) {
+    renderMapFallback(err);
+  }
+}
+
 // --- DOM refs ---
 const keyGate = document.getElementById('key-gate');
 const mainApp = document.getElementById('main-app');
@@ -377,7 +610,26 @@ const searchStatus = document.getElementById('search-status');
 const locationInput = document.getElementById('location-input');
 const resultsSection = document.getElementById('results');
 
+const mapEl = document.getElementById('map');
+const mapToggleBtn = document.getElementById('map-toggle-btn');
+const mapToggleLabel = document.getElementById('map-toggle-label');
+
 let statusTimer = null;
+let mapVisible = false;
+
+function setMapVisible(visible) {
+  mapVisible = visible;
+  mapEl.classList.toggle('hidden', !visible);
+  mapToggleBtn.setAttribute('aria-expanded', String(visible));
+  mapToggleLabel.textContent = visible ? 'Hide map' : 'Show map';
+  if (visible) {
+    renderMap(state.filteredRecords);
+  }
+}
+
+function handleMapToggleClick() {
+  setMapVisible(!mapVisible);
+}
 
 function populateCategories() {
   categorySelect.innerHTML = '';
@@ -500,3 +752,4 @@ categorySelect.addEventListener('change', handleCategoryChange);
 radiusSlider.addEventListener('input', updateRadiusDisplay);
 searchForm.addEventListener('submit', handleSearchSubmit);
 resultsSection.addEventListener('click', handleResultsClick);
+mapToggleBtn.addEventListener('click', handleMapToggleClick);
