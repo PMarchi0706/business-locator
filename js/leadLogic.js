@@ -52,7 +52,7 @@ export function mapPlaceResult(place) {
   };
 }
 
-const CSV_HEADER = ['Name','Category','Address','Phone','Website','Rating','Reviews','Tags','Heat','Google Maps','Status','Notes'];
+const CSV_HEADER = ['Name','Category','Address','Phone','Website','Rating','Reviews','Tags','Heat','Google Maps','Status','Notes','Email'];
 
 // Leading =, +, -, @, tab, or CR make Excel/Google Sheets treat the cell as
 // a formula (CSV formula injection). Prefixing with an apostrophe forces
@@ -70,7 +70,7 @@ export function toCSV(records) {
     r.name, r.category, r.address, r.phone,
     r.website ?? 'NONE', r.rating, r.reviewCount,
     (r.tags || []).join(';'), r.heat, r.mapsUri,
-    r.status, r.notes,
+    r.status, r.notes, r.email,
   ].map(csvCell).join(','));
   return [CSV_HEADER.join(','), ...rows].join('\n');
 }
@@ -89,6 +89,6 @@ export function setOutreachEntry(map, key, patch) {
 export function applyOutreach(records, map) {
   return records.map((r) => {
     const entry = map[outreachKey(r)] || {};
-    return { ...r, status: entry.status || 'New', notes: entry.notes || '' };
+    return { ...r, status: entry.status || 'New', notes: entry.notes || '', email: entry.email || '' };
   });
 }

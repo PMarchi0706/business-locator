@@ -69,7 +69,7 @@ test('csv header and a row', () => {
     tags: ['NO WEBSITE'], heat: 3, mapsUri: 'https://maps.google.com/?cid=1',
   }]);
   const lines = csv.trim().split('\n');
-  assert.equal(lines[0], 'Name,Category,Address,Phone,Website,Rating,Reviews,Tags,Heat,Google Maps,Status,Notes');
+  assert.equal(lines[0], 'Name,Category,Address,Phone,Website,Rating,Reviews,Tags,Heat,Google Maps,Status,Notes,Email');
   assert.ok(lines[1].includes('Joe Plumbing'));
   assert.ok(lines[1].includes('NONE'));
 });
@@ -105,9 +105,21 @@ test('csv includes status and notes columns', () => {
     status: 'Contacted', notes: 'called Tue',
   }]);
   const lines = csv.trim().split('\n');
-  assert.equal(lines[0], 'Name,Category,Address,Phone,Website,Rating,Reviews,Tags,Heat,Google Maps,Status,Notes');
+  assert.equal(lines[0], 'Name,Category,Address,Phone,Website,Rating,Reviews,Tags,Heat,Google Maps,Status,Notes,Email');
   assert.ok(lines[1].includes('Contacted'));
   assert.ok(lines[1].includes('called Tue'));
+});
+
+test('csv includes email column', () => {
+  const csv = toCSV([{
+    name: 'Joe Plumbing', category: 'plumber', address: '1 Main St',
+    phone: '555-0100', website: null, rating: 4.2, reviewCount: 33,
+    tags: ['NO WEBSITE'], heat: 3, mapsUri: 'https://maps.google.com/?cid=1',
+    status: 'Contacted', notes: 'called Tue', email: 'a@b.com',
+  }]);
+  const lines = csv.trim().split('\n');
+  assert.equal(lines[0], 'Name,Category,Address,Phone,Website,Rating,Reviews,Tags,Heat,Google Maps,Status,Notes,Email');
+  assert.ok(lines[1].includes('a@b.com'));
 });
 
 test('STATUSES has the five statuses in order', () => {
@@ -129,12 +141,14 @@ test('setOutreachEntry merges without mutating', () => {
   assert.equal(created.b.notes, 'hi');
 });
 
-test('applyOutreach enriches records with status/notes and defaults', () => {
+test('applyOutreach enriches records with status/notes/email and defaults', () => {
   const records = [{ id: 'places/abc', name: 'X', address: 'Y' }, { id: 'places/def', name: 'Z', address: 'W' }];
-  const map = { 'places/abc': { status: 'Interested', notes: 'called' } };
+  const map = { 'places/abc': { status: 'Interested', notes: 'called', email: 'a@b.com' } };
   const [a, b] = applyOutreach(records, map);
   assert.equal(a.status, 'Interested');
   assert.equal(a.notes, 'called');
+  assert.equal(a.email, 'a@b.com');
   assert.equal(b.status, 'New');
   assert.equal(b.notes, '');
+  assert.equal(b.email, '');
 });

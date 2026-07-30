@@ -1,9 +1,13 @@
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { extname, join, normalize, relative, isAbsolute } from 'node:path';
+import { extname, join, normalize, relative, isAbsolute, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const ROOT = process.cwd();
-const PORT = 3000;
+// Serve this script's own directory (the project root), so the server works
+// regardless of the current working directory it was launched from — e.g. from
+// a Windows Scheduled Task at logon.
+const ROOT = dirname(fileURLToPath(import.meta.url));
+const PORT = process.env.PORT || 3000;
 const TYPES = {
   '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript',
   '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml',
