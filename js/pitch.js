@@ -9,7 +9,7 @@ export const DEFAULT_TEMPLATES = {
 
 I was looking for {category}s in {area} and noticed {business} doesn't have a website yet — you're relying on your Google listing alone. For a {category}, that usually means losing calls to competitors who show up with a proper site.
 
-I'm {myName} at {myBusiness}. I build clean, mobile-friendly websites for local businesses — {offer}. I'd be happy to put together a quick mockup for {business} at no cost so you can see what it'd look like.
+I'm {myName} at {myBusiness} — {offer}. I'd be happy to put together a quick mockup for {business} at no cost so you can see what it'd look like.
 
 Worth a short chat?
 

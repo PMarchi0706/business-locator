@@ -1417,9 +1417,13 @@ let draftPitchTriggerEl = null;
 let draftPitchCopyTimer = null;
 
 function findRecordByKey(key) {
-  return state.filteredRecords.find((r) => outreachKey(r) === key)
+  const found = state.filteredRecords.find((r) => outreachKey(r) === key)
     || state.records.find((r) => outreachKey(r) === key)
     || null;
+  if (!found) {
+    console.warn('Draft pitch: no record found for outreach key', key);
+  }
+  return found;
 }
 
 function senderIsEmpty(sender) {
@@ -1478,6 +1482,12 @@ function handleDraftEmailChange() {
   const key = outreachKey(currentDraftRecord);
   state.outreach = setOutreachEntry(state.outreach, key, { email });
   saveOutreach(state.outreach);
+
+  // Recompute filteredRecords so the map/CSV/count stay correct — mirrors
+  // the status-change handler above. A just-typed email must be reflected
+  // in state.filteredRecords immediately, since the user may export CSV
+  // right after editing it here without triggering any other update().
+  state.filteredRecords = getVisibleRecords();
 }
 
 function handleDraftMailto() {
