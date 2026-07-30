@@ -6,7 +6,7 @@ import {
   scoreBusiness, mapPlaceResult, toCSV,
   STATUSES, outreachKey, setOutreachEntry, applyOutreach,
 } from './leadLogic.js';
-import { DEFAULT_TEMPLATES } from './pitch.js';
+import { DEFAULT_TEMPLATES, buildPitch, mailtoUrl } from './pitch.js';
 
 const STORAGE_KEY = 'bl_google_api_key';
 const OUTREACH_STORAGE_KEY = 'bl_outreach';
@@ -189,6 +189,29 @@ const LINK_CLASSES =
   'transition-colors duration-150 hover:text-teal-bright hover:decoration-teal active:text-teal-bright/80 ' +
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal focus-visible:ring-offset-2 focus-visible:ring-offset-charcoal';
 
+const DRAFT_PITCH_BTN_CLASSES =
+  'draft-pitch-btn inline-flex w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-amber/25 bg-amber/10 px-3.5 py-1.5 font-mono text-[11px] font-medium uppercase tracking-[0.05em] text-amber-bright ' +
+  'transition-[transform,box-shadow,background-color,border-color] duration-150 ease-out hover:border-amber/50 hover:bg-amber/20 active:scale-[0.96] active:bg-amber/25 ' +
+  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber focus-visible:ring-offset-2 focus-visible:ring-offset-charcoal';
+
+function draftPitchButtonHtml(record) {
+  const key = outreachKey(record);
+  return `
+    <button
+      type="button"
+      data-action="draft-pitch"
+      data-outreach-key="${escapeHtml(key)}"
+      aria-haspopup="dialog"
+      aria-label="Draft pitch for ${escapeHtml(record.name)}"
+      class="${DRAFT_PITCH_BTN_CLASSES}"
+    >
+      <svg class="h-3 w-3 flex-none" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+        <path d="M12.3 3.7 16.3 7.7 7 17H3v-4z" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
+      </svg>
+      Draft pitch
+    </button>`;
+}
+
 // Module-scoped so Task 8 (map) and Task 9 (CSV export) can read the current
 // filtered/sorted lead set without re-deriving it.
 export const state = {
@@ -206,6 +229,9 @@ export const state = {
   sender: loadSender(),     // { name, business, offer, link } — see loadSender/saveSender above.
   templates: loadTemplates(), // sparse { [templateKey]: { subject, body } } overrides —
                                // see loadTemplates/saveTemplates above.
+  lastSearchArea: '',       // the last submitted "location" search field, passed to
+                             // buildPitch() as `area` (Pitch Drafting Task 4) — see
+                             // handleSearchSubmit, which sets this alongside lastSearchParams.
 };
 
 function escapeHtml(value) {
@@ -393,7 +419,8 @@ function rowHtml(record) {
       <td class="py-4 px-3 align-top text-right whitespace-nowrap font-mono text-[13px] text-muted">${reviewsCell}</td>
       <td class="py-4 px-3 align-top text-right whitespace-nowrap font-mono text-[13px]">${mapsCell}</td>
       <td class="py-4 px-3 align-top">${statusSelectHtml(record)}</td>
-      <td class="py-4 pl-3 pr-5 align-top">${notesInputHtml(record)}</td>
+      <td class="py-4 px-3 align-top">${notesInputHtml(record)}</td>
+      <td class="py-4 pl-3 pr-5 align-top min-w-[128px]">${draftPitchButtonHtml(record)}</td>
     </tr>`;
 }
 
@@ -434,7 +461,7 @@ function resultsBlockHtml() {
     ? emptyPanelHtml('No leads match this filter', 'Try a different signal or status, or select "All" to see every result.')
     : `
       <div class="table-scroll overflow-x-auto rounded-2xl border border-white/5 bg-charcoal shadow-card">
-        <table class="w-full min-w-[1080px] border-collapse text-left">
+        <table class="w-full min-w-[1260px] border-collapse text-left">
           <thead>
             <tr class="border-b border-white/10 bg-ink/30">
               ${plainHeaderHtml('Signal')}
@@ -446,6 +473,7 @@ function resultsBlockHtml() {
               ${plainHeaderHtml('Google Maps', 'right')}
               ${plainHeaderHtml('Status')}
               ${plainHeaderHtml('Notes')}
+              ${plainHeaderHtml('Pitch')}
             </tr>
           </thead>
           <tbody>${state.filteredRecords.map(rowHtml).join('')}</tbody>
@@ -871,6 +899,22 @@ const senderBusinessInput = document.getElementById('sender-business-input');
 const senderOfferInput = document.getElementById('sender-offer-input');
 const senderLinkInput = document.getElementById('sender-link-input');
 
+// Draft pitch modal (Pitch Drafting Task 4)
+const draftPitchModal = document.getElementById('draft-pitch-modal');
+const draftPitchCloseBtn = document.getElementById('draft-pitch-close-btn');
+const draftPitchCancelBtn = document.getElementById('draft-pitch-cancel-btn');
+const draftPitchCopyBtn = document.getElementById('draft-pitch-copy-btn');
+const draftPitchMailtoBtn = document.getElementById('draft-pitch-mailto-btn');
+const draftPitchOpenSettingsBtn = document.getElementById('draft-pitch-open-settings-btn');
+const draftPitchBusinessNameEl = document.getElementById('draft-pitch-business-name');
+const draftPitchSignalBadgeEl = document.getElementById('draft-pitch-signal-badge');
+const draftPitchMetaEl = document.getElementById('draft-pitch-meta');
+const draftPitchSenderHint = document.getElementById('draft-pitch-sender-hint');
+const draftPitchEmailInput = document.getElementById('draft-pitch-email-input');
+const draftPitchSubjectInput = document.getElementById('draft-pitch-subject-input');
+const draftPitchBodyTextarea = document.getElementById('draft-pitch-body-textarea');
+const draftPitchCopyConfirmEl = document.getElementById('draft-pitch-copy-confirm');
+
 const categorySelect = document.getElementById('category-select');
 const categoryCustom = document.getElementById('category-custom');
 const radiusSlider = document.getElementById('radius-slider');
@@ -1157,6 +1201,7 @@ async function handleSearchSubmit(event) {
   clearSearchError();
   setSearching(true);
   lastSearchParams = { location, category };
+  state.lastSearchArea = location;
 
   try {
     const records = await withTimeout((async () => {
@@ -1359,8 +1404,145 @@ function handlePitchSettingsModalClick(event) {
   }
 }
 
-function handlePitchSettingsKeydown(event) {
-  if (event.key === 'Escape' && !pitchSettingsModal.classList.contains('hidden')) {
+// --- Draft pitch panel (Pitch Drafting Task 4) ---
+//
+// currentDraftRecord tracks which lead the open panel belongs to, so the
+// email-input "change" handler and the mailto/copy actions all know which
+// outreach entry to read/write — set on open, cleared on close.
+// draftPitchTriggerEl remembers whichever per-row "Draft pitch" button
+// opened the panel, so focus returns there on close (same pattern as
+// closePitchSettings() returning focus to pitchSettingsBtn).
+let currentDraftRecord = null;
+let draftPitchTriggerEl = null;
+let draftPitchCopyTimer = null;
+
+function findRecordByKey(key) {
+  return state.filteredRecords.find((r) => outreachKey(r) === key)
+    || state.records.find((r) => outreachKey(r) === key)
+    || null;
+}
+
+function senderIsEmpty(sender) {
+  return !(sender && (sender.name || '').trim()) && !(sender && (sender.business || '').trim());
+}
+
+function openDraftPanel(record, triggerEl) {
+  currentDraftRecord = record;
+  draftPitchTriggerEl = triggerEl || null;
+
+  const primary = primaryTag(record.tags || []) || 'HAS SITE — CHECK';
+  draftPitchBusinessNameEl.textContent = record.name || 'Untitled lead';
+  draftPitchSignalBadgeEl.textContent = primary;
+  draftPitchSignalBadgeEl.className = `inline-flex items-center rounded-full border px-2.5 py-1 font-mono text-[10.5px] font-semibold uppercase tracking-[0.05em] ${TAG_META[primary].badge}`;
+  draftPitchMetaEl.textContent = record.address || '';
+
+  draftPitchSenderHint.classList.toggle('hidden', !senderIsEmpty(state.sender));
+
+  const area = state.lastSearchArea || '';
+  const { subject, body } = buildPitch({ record, sender: state.sender, templates: state.templates, area });
+  draftPitchSubjectInput.value = subject;
+  draftPitchBodyTextarea.value = body;
+
+  // Read the recipient email straight from state.outreach (the single
+  // source of truth) rather than record.email — the table row this record
+  // came from isn't rebuilt on an email edit (see handleDraftEmailChange),
+  // so a stale row object could otherwise show an outdated address here.
+  const key = outreachKey(record);
+  const savedEmail = (state.outreach[key] && state.outreach[key].email) || record.email || '';
+  draftPitchEmailInput.value = savedEmail;
+
+  window.clearTimeout(draftPitchCopyTimer);
+  draftPitchCopyConfirmEl.classList.add('hidden');
+
+  draftPitchModal.classList.remove('hidden');
+  window.requestAnimationFrame(() => draftPitchEmailInput.focus());
+}
+
+function closeDraftPanel() {
+  draftPitchModal.classList.add('hidden');
+  currentDraftRecord = null;
+  window.clearTimeout(draftPitchCopyTimer);
+  draftPitchCopyConfirmEl.classList.add('hidden');
+  const returnFocusEl = draftPitchTriggerEl && document.contains(draftPitchTriggerEl)
+    ? draftPitchTriggerEl
+    : null;
+  draftPitchTriggerEl = null;
+  if (returnFocusEl) {
+    returnFocusEl.focus({ preventScroll: true });
+  }
+}
+
+function handleDraftEmailChange() {
+  if (!currentDraftRecord) return;
+  const email = draftPitchEmailInput.value.trim();
+  const key = outreachKey(currentDraftRecord);
+  state.outreach = setOutreachEntry(state.outreach, key, { email });
+  saveOutreach(state.outreach);
+}
+
+function handleDraftMailto() {
+  const url = mailtoUrl({
+    to: draftPitchEmailInput.value.trim(),
+    subject: draftPitchSubjectInput.value,
+    body: draftPitchBodyTextarea.value,
+  });
+  window.location.href = url;
+}
+
+function showDraftCopyConfirmation() {
+  window.clearTimeout(draftPitchCopyTimer);
+  draftPitchCopyConfirmEl.classList.remove('hidden');
+  draftPitchCopyTimer = window.setTimeout(() => {
+    draftPitchCopyConfirmEl.classList.add('hidden');
+  }, 1500);
+}
+
+function legacyCopyToClipboard(text) {
+  const tempTextarea = document.createElement('textarea');
+  tempTextarea.value = text;
+  tempTextarea.style.position = 'fixed';
+  tempTextarea.style.opacity = '0';
+  document.body.appendChild(tempTextarea);
+  tempTextarea.select();
+  try {
+    document.execCommand('copy');
+  } finally {
+    tempTextarea.remove();
+  }
+}
+
+async function handleDraftCopy() {
+  const text = `Subject: ${draftPitchSubjectInput.value}\n\n${draftPitchBodyTextarea.value}`;
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(text);
+    } else {
+      legacyCopyToClipboard(text);
+    }
+    showDraftCopyConfirmation();
+  } catch (err) {
+    console.warn('Business Locator: copy to clipboard failed.', err);
+  }
+}
+
+function handleDraftPitchOpenSettings() {
+  closeDraftPanel();
+  openPitchSettings();
+}
+
+function handleDraftPitchModalClick(event) {
+  if (event.target === draftPitchModal) {
+    closeDraftPanel();
+  }
+}
+
+function handleGlobalModalKeydown(event) {
+  if (event.key !== 'Escape') return;
+  if (!draftPitchModal.classList.contains('hidden')) {
+    closeDraftPanel();
+    return;
+  }
+  if (!pitchSettingsModal.classList.contains('hidden')) {
     closePitchSettings();
   }
 }
@@ -1379,6 +1561,13 @@ function handleResultsClick(event) {
   const exportBtn = event.target.closest('[data-action="export-csv"]');
   if (exportBtn && !exportBtn.disabled) {
     handleExportCsv();
+    return;
+  }
+  const draftBtn = event.target.closest('[data-action="draft-pitch"]');
+  if (draftBtn) {
+    const key = draftBtn.dataset.outreachKey;
+    const record = findRecordByKey(key);
+    if (record) openDraftPanel(record, draftBtn);
   }
 }
 
@@ -1407,4 +1596,13 @@ pitchSettingsCloseBtn.addEventListener('click', closePitchSettings);
 pitchSettingsCancelBtn.addEventListener('click', closePitchSettings);
 pitchSettingsSaveBtn.addEventListener('click', handleSavePitchSettings);
 pitchSettingsModal.addEventListener('click', handlePitchSettingsModalClick);
-document.addEventListener('keydown', handlePitchSettingsKeydown);
+
+draftPitchCloseBtn.addEventListener('click', closeDraftPanel);
+draftPitchCancelBtn.addEventListener('click', closeDraftPanel);
+draftPitchModal.addEventListener('click', handleDraftPitchModalClick);
+draftPitchEmailInput.addEventListener('change', handleDraftEmailChange);
+draftPitchMailtoBtn.addEventListener('click', handleDraftMailto);
+draftPitchCopyBtn.addEventListener('click', handleDraftCopy);
+draftPitchOpenSettingsBtn.addEventListener('click', handleDraftPitchOpenSettings);
+
+document.addEventListener('keydown', handleGlobalModalKeydown);

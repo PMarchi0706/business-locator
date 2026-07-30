@@ -526,6 +526,129 @@
           </div>
         </div>
       </div>
+
+      <!-- ============ DRAFT PITCH MODAL ============ -->
+      <!-- Per-lead pitch draft panel (Pitch Drafting Task 4). Hidden by
+           default; opened/closed and populated entirely from js/app.js —
+           buildPitch() from js/pitch.js computes the initial subject/body
+           for whichever record was clicked, then edits live only in these
+           fields until "Open in email app" / "Copy pitch" reads their
+           current values. Mirrors the Pitch Settings modal's structure and
+           open/close/escape/backdrop pattern above. -->
+      <div
+        id="draft-pitch-modal"
+        class="hidden fixed inset-0 z-40 flex items-start justify-center overflow-y-auto bg-ink/80 px-4 py-8 backdrop-blur-sm sm:py-14"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="draft-pitch-title"
+      >
+        <div class="relative w-full max-w-2xl rounded-2xl border border-white/5 bg-charcoal shadow-card">
+          <div class="flex items-start justify-between gap-4 border-b border-white/5 px-6 py-5 sm:px-8">
+            <div class="min-w-0">
+              <p class="font-mono text-[11px] uppercase tracking-[0.2em] text-amber">Draft pitch</p>
+              <h2 id="draft-pitch-title" class="mt-1 truncate font-display text-2xl font-semibold leading-[1.1] tracking-[-0.02em] text-paper">
+                <span id="draft-pitch-business-name">&mdash;</span>
+              </h2>
+              <div class="mt-2 flex flex-wrap items-center gap-2">
+                <span id="draft-pitch-signal-badge" class="inline-flex items-center rounded-full border px-2.5 py-1 font-mono text-[10.5px] font-semibold uppercase tracking-[0.05em]"></span>
+                <span id="draft-pitch-meta" class="text-[12.5px] text-muted"></span>
+              </div>
+            </div>
+            <button
+              id="draft-pitch-close-btn"
+              type="button"
+              aria-label="Close draft pitch panel"
+              class="flex h-8 w-8 flex-none items-center justify-center rounded-full border border-white/10 bg-ink/40 text-muted transition-colors duration-150 hover:border-white/25 hover:text-paper active:scale-[0.92] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal focus-visible:ring-offset-2 focus-visible:ring-offset-charcoal"
+            >
+              <svg class="h-3.5 w-3.5" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                <path d="M5 5l10 10M15 5 5 15" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+              </svg>
+            </button>
+          </div>
+
+          <div class="max-h-[65vh] overflow-y-auto px-6 py-6 sm:px-8">
+            <!-- Empty-sender hint (shown only when state.sender has neither a
+                 name nor a business — drafting/sending stays allowed either way). -->
+            <div id="draft-pitch-sender-hint" class="hidden mb-5 flex items-start gap-3 rounded-xl border border-amber/25 bg-amber/10 px-4 py-3.5">
+              <svg class="mt-0.5 h-4 w-4 flex-none text-amber-bright" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                <circle cx="10" cy="10" r="7.5" stroke="currentColor" stroke-width="1.4" />
+                <path d="M10 6.5v4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
+                <circle cx="10" cy="13.2" r="0.9" fill="currentColor" />
+              </svg>
+              <p class="text-[13px] leading-[1.6] text-amber-bright">
+                This pitch will go out unsigned &mdash; add your name and business in
+                <button type="button" id="draft-pitch-open-settings-btn" class="rounded-sm underline decoration-amber-bright/40 underline-offset-4 transition-colors duration-150 hover:decoration-amber-bright active:text-amber/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber focus-visible:ring-offset-2 focus-visible:ring-offset-charcoal">Pitch settings</button>
+                so leads know who's reaching out.
+              </p>
+            </div>
+
+            <div>
+              <label for="draft-pitch-email-input" class="mb-2 block text-[13px] font-medium uppercase tracking-[0.08em] text-muted">Recipient email</label>
+              <input
+                id="draft-pitch-email-input"
+                type="email"
+                inputmode="email"
+                placeholder="owner@business.com"
+                class="w-full rounded-lg border border-white/10 bg-ink/60 px-4 py-2.5 text-[14px] text-paper shadow-inner placeholder:text-muted/50 transition-colors duration-150 hover:border-white/20 hover:bg-ink/80 active:border-ember/50 active:bg-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-ember focus-visible:ring-offset-2 focus-visible:ring-offset-charcoal"
+              />
+              <p class="mt-1.5 text-[12px] leading-[1.5] text-muted">Saved to this lead &mdash; carries into the CSV export and reopens here.</p>
+            </div>
+
+            <div class="mt-5">
+              <label for="draft-pitch-subject-input" class="mb-2 block text-[13px] font-medium uppercase tracking-[0.08em] text-muted">Subject</label>
+              <input
+                id="draft-pitch-subject-input"
+                type="text"
+                class="w-full rounded-lg border border-white/10 bg-ink/60 px-4 py-2.5 text-[14px] text-paper shadow-inner placeholder:text-muted/50 transition-colors duration-150 hover:border-white/20 hover:bg-ink/80 active:border-ember/50 active:bg-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-ember focus-visible:ring-offset-2 focus-visible:ring-offset-charcoal"
+              />
+            </div>
+
+            <div class="mt-5">
+              <label for="draft-pitch-body-textarea" class="mb-2 block text-[13px] font-medium uppercase tracking-[0.08em] text-muted">Body</label>
+              <textarea
+                id="draft-pitch-body-textarea"
+                rows="14"
+                class="w-full resize-y rounded-lg border border-white/10 bg-ink/60 px-4 py-3 text-[13.5px] leading-[1.65] text-paper shadow-inner placeholder:text-muted/50 transition-colors duration-150 hover:border-white/20 hover:bg-ink/80 active:border-ember/50 active:bg-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-ember focus-visible:ring-offset-2 focus-visible:ring-offset-charcoal"
+              ></textarea>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-3 border-t border-white/5 px-6 py-5 sm:px-8">
+            <div class="flex min-w-0 items-center gap-2">
+              <button
+                id="draft-pitch-cancel-btn"
+                type="button"
+                class="rounded-lg border border-white/10 bg-ink/40 px-4 py-2.5 font-mono text-[12.5px] uppercase tracking-[0.06em] text-muted transition-colors duration-150 hover:border-white/25 hover:text-paper active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal focus-visible:ring-offset-2 focus-visible:ring-offset-charcoal"
+              >Cancel</button>
+              <span id="draft-pitch-copy-confirm" class="hidden font-mono text-[11.5px] uppercase tracking-[0.06em] text-teal-bright" role="status">Copied!</span>
+            </div>
+            <div class="flex flex-wrap items-center gap-3">
+              <button
+                id="draft-pitch-copy-btn"
+                type="button"
+                class="inline-flex items-center gap-2 rounded-lg border border-teal/30 bg-teal/10 px-4 py-2.5 font-mono text-[12.5px] uppercase tracking-[0.06em] text-teal-bright transition-[transform,box-shadow,background-color,border-color] duration-150 ease-out hover:border-teal/50 hover:bg-teal/20 active:scale-[0.97] active:bg-teal/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal focus-visible:ring-offset-2 focus-visible:ring-offset-charcoal"
+              >
+                <svg class="h-3.5 w-3.5" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                  <rect x="7" y="7" width="9" height="9" rx="1.6" stroke="currentColor" stroke-width="1.4" />
+                  <path d="M13 7V5.4A1.4 1.4 0 0 0 11.6 4H5.4A1.4 1.4 0 0 0 4 5.4v6.2A1.4 1.4 0 0 0 5.4 13H7" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
+                </svg>
+                Copy pitch
+              </button>
+              <button
+                id="draft-pitch-mailto-btn"
+                type="button"
+                class="inline-flex items-center gap-2 rounded-lg bg-ember px-5 py-2.5 text-[13.5px] font-semibold text-ink shadow-cta transition-[transform,box-shadow,background-color] duration-150 ease-out hover:bg-ember-bright hover:shadow-cta-hover active:scale-[0.98] active:bg-ember-dim focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal focus-visible:ring-offset-2 focus-visible:ring-offset-charcoal"
+              >
+                <svg class="h-3.5 w-3.5" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                  <rect x="3" y="5" width="14" height="10" rx="1.8" stroke="currentColor" stroke-width="1.4" />
+                  <path d="M3.5 5.8 10 10.5l6.5-4.7" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+                Open in email app
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
   </main>
 
