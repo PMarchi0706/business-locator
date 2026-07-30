@@ -248,14 +248,25 @@
               <p class="font-mono text-[11px] uppercase tracking-[0.14em] text-muted">Lead-finding console</p>
             </div>
           </div>
-          <button
-            id="change-key-btn"
-            type="button"
-            class="inline-flex items-center gap-2 rounded-full border border-white/10 bg-ink/40 px-4 py-2 font-mono text-[12px] text-muted transition-colors duration-150 hover:border-teal/40 hover:text-teal active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal focus-visible:ring-offset-2 focus-visible:ring-offset-charcoal"
-          >
-            <span class="h-1.5 w-1.5 rounded-full bg-teal"></span>
-            Change key
-          </button>
+          <div class="flex flex-wrap items-center gap-2.5">
+            <button
+              id="pitch-settings-btn"
+              type="button"
+              aria-haspopup="dialog"
+              class="inline-flex items-center gap-2 rounded-full border border-white/10 bg-ink/40 px-4 py-2 font-mono text-[12px] text-muted transition-colors duration-150 hover:border-amber/40 hover:text-amber-bright active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber focus-visible:ring-offset-2 focus-visible:ring-offset-charcoal"
+            >
+              <span class="h-1.5 w-1.5 rounded-full bg-amber"></span>
+              Pitch settings
+            </button>
+            <button
+              id="change-key-btn"
+              type="button"
+              class="inline-flex items-center gap-2 rounded-full border border-white/10 bg-ink/40 px-4 py-2 font-mono text-[12px] text-muted transition-colors duration-150 hover:border-teal/40 hover:text-teal active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal focus-visible:ring-offset-2 focus-visible:ring-offset-charcoal"
+            >
+              <span class="h-1.5 w-1.5 rounded-full bg-teal"></span>
+              Change key
+            </button>
+          </div>
         </div>
       </header>
 
@@ -367,6 +378,153 @@
         </div>
 
         <div id="map" class="hidden mt-4 h-96 overflow-hidden rounded-2xl border border-white/5 bg-charcoal shadow-card"></div>
+      </div>
+
+      <!-- ============ PITCH SETTINGS MODAL ============ -->
+      <!-- Sender profile + editable pitch templates (Pitch Drafting Task 2).
+           Hidden by default; opened/closed and populated entirely from
+           js/app.js (state.sender / state.templates). Falls back to
+           DEFAULT_TEMPLATES from js/pitch.js when a template has no saved
+           override. -->
+      <div
+        id="pitch-settings-modal"
+        class="hidden fixed inset-0 z-40 flex items-start justify-center overflow-y-auto bg-ink/80 px-4 py-8 backdrop-blur-sm sm:py-14"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="pitch-settings-title"
+      >
+        <div class="relative w-full max-w-2xl rounded-2xl border border-white/5 bg-charcoal shadow-card">
+          <div class="flex items-start justify-between gap-4 border-b border-white/5 px-6 py-5 sm:px-8">
+            <div>
+              <p class="font-mono text-[11px] uppercase tracking-[0.2em] text-amber">Pitch settings</p>
+              <h2 id="pitch-settings-title" class="mt-1 font-display text-2xl font-semibold leading-[1.1] tracking-[-0.02em] text-paper">
+                Sender profile &amp; templates
+              </h2>
+            </div>
+            <button
+              id="pitch-settings-close-btn"
+              type="button"
+              aria-label="Close pitch settings"
+              class="flex h-8 w-8 flex-none items-center justify-center rounded-full border border-white/10 bg-ink/40 text-muted transition-colors duration-150 hover:border-white/25 hover:text-paper active:scale-[0.92] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal focus-visible:ring-offset-2 focus-visible:ring-offset-charcoal"
+            >
+              <svg class="h-3.5 w-3.5" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                <path d="M5 5l10 10M15 5 5 15" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+              </svg>
+            </button>
+          </div>
+
+          <div class="max-h-[65vh] overflow-y-auto px-6 py-6 sm:px-8">
+            <!-- Sender profile -->
+            <section>
+              <p class="font-mono text-[11px] uppercase tracking-[0.14em] text-muted">Your sender profile</p>
+              <p class="mt-1 text-[13px] leading-[1.6] text-muted">Used to sign every drafted pitch — merged into the <span class="text-paper">{myName}</span>, <span class="text-paper">{myBusiness}</span>, <span class="text-paper">{offer}</span> and <span class="text-paper">{link}</span> tokens below.</p>
+              <div class="mt-4 grid gap-5 sm:grid-cols-2">
+                <div>
+                  <label for="sender-name-input" class="mb-2 block text-[13px] font-medium uppercase tracking-[0.08em] text-muted">Your name</label>
+                  <input
+                    id="sender-name-input"
+                    type="text"
+                    placeholder="Paolo Marchi"
+                    class="w-full rounded-lg border border-white/10 bg-ink/60 px-4 py-2.5 text-[14px] text-paper shadow-inner placeholder:text-muted/50 transition-colors duration-150 hover:border-white/20 hover:bg-ink/80 active:border-ember/50 active:bg-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-ember focus-visible:ring-offset-2 focus-visible:ring-offset-charcoal"
+                  />
+                </div>
+                <div>
+                  <label for="sender-business-input" class="mb-2 block text-[13px] font-medium uppercase tracking-[0.08em] text-muted">Your business</label>
+                  <input
+                    id="sender-business-input"
+                    type="text"
+                    placeholder="PM Web Studio"
+                    class="w-full rounded-lg border border-white/10 bg-ink/60 px-4 py-2.5 text-[14px] text-paper shadow-inner placeholder:text-muted/50 transition-colors duration-150 hover:border-white/20 hover:bg-ink/80 active:border-ember/50 active:bg-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-ember focus-visible:ring-offset-2 focus-visible:ring-offset-charcoal"
+                  />
+                </div>
+                <div class="sm:col-span-2">
+                  <label for="sender-offer-input" class="mb-2 block text-[13px] font-medium uppercase tracking-[0.08em] text-muted">One-line offer</label>
+                  <input
+                    id="sender-offer-input"
+                    type="text"
+                    placeholder="clean, mobile-friendly websites for local businesses"
+                    class="w-full rounded-lg border border-white/10 bg-ink/60 px-4 py-2.5 text-[14px] text-paper shadow-inner placeholder:text-muted/50 transition-colors duration-150 hover:border-white/20 hover:bg-ink/80 active:border-ember/50 active:bg-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-ember focus-visible:ring-offset-2 focus-visible:ring-offset-charcoal"
+                  />
+                </div>
+                <div class="sm:col-span-2">
+                  <label for="sender-link-input" class="mb-2 block text-[13px] font-medium uppercase tracking-[0.08em] text-muted">Your link (portfolio / Calendly / phone)</label>
+                  <input
+                    id="sender-link-input"
+                    type="text"
+                    placeholder="pmwebstudio.com or calendly.com/paolo"
+                    class="w-full rounded-lg border border-white/10 bg-ink/60 px-4 py-2.5 text-[14px] text-paper shadow-inner placeholder:text-muted/50 transition-colors duration-150 hover:border-white/20 hover:bg-ink/80 active:border-ember/50 active:bg-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-ember focus-visible:ring-offset-2 focus-visible:ring-offset-charcoal"
+                  />
+                </div>
+              </div>
+            </section>
+
+            <!-- Merge tokens legend -->
+            <div class="mt-6 flex flex-wrap items-center gap-2 rounded-xl border border-white/10 bg-ink/20 px-4 py-3">
+              <span class="font-mono text-[10.5px] uppercase tracking-[0.1em] text-muted">Merge tokens</span>
+              <span class="inline-flex items-center rounded-full border border-white/10 bg-ink/50 px-2 py-0.5 font-mono text-[11px] text-teal-bright">{business}</span>
+              <span class="inline-flex items-center rounded-full border border-white/10 bg-ink/50 px-2 py-0.5 font-mono text-[11px] text-teal-bright">{category}</span>
+              <span class="inline-flex items-center rounded-full border border-white/10 bg-ink/50 px-2 py-0.5 font-mono text-[11px] text-teal-bright">{area}</span>
+              <span class="inline-flex items-center rounded-full border border-white/10 bg-ink/50 px-2 py-0.5 font-mono text-[11px] text-amber-bright">{myName}</span>
+              <span class="inline-flex items-center rounded-full border border-white/10 bg-ink/50 px-2 py-0.5 font-mono text-[11px] text-amber-bright">{myBusiness}</span>
+              <span class="inline-flex items-center rounded-full border border-white/10 bg-ink/50 px-2 py-0.5 font-mono text-[11px] text-amber-bright">{offer}</span>
+              <span class="inline-flex items-center rounded-full border border-white/10 bg-ink/50 px-2 py-0.5 font-mono text-[11px] text-amber-bright">{link}</span>
+            </div>
+
+            <!-- Editable templates -->
+            <section class="mt-7">
+              <p class="font-mono text-[11px] uppercase tracking-[0.14em] text-muted">Pitch templates</p>
+              <p class="mt-1 text-[13px] leading-[1.6] text-muted">One template per signal — the strongest signal on a lead picks which one drafts its pitch. Edits are saved per template; reset returns just that one to its default.</p>
+
+              <div class="mt-4 space-y-4">
+                <div class="rounded-xl border border-ember/20 bg-ink/25 p-4 sm:p-5" data-template-block="no-website">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <span class="inline-flex items-center rounded-full border border-ember/30 bg-ember/15 px-2.5 py-1 font-mono text-[10.5px] font-semibold uppercase tracking-[0.05em] text-ember-bright">No website</span>
+                    <button type="button" data-action="reset-template" data-template-key="no-website" class="rounded-full border border-white/10 bg-ink/40 px-3 py-1 font-mono text-[10.5px] uppercase tracking-[0.06em] text-muted transition-colors duration-150 hover:border-ember/40 hover:text-ember-bright active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember focus-visible:ring-offset-2 focus-visible:ring-offset-charcoal">Reset to default</button>
+                  </div>
+                  <label for="tpl-no-website-subject" class="mb-1.5 mt-3 block text-[12px] font-medium uppercase tracking-[0.06em] text-muted">Subject</label>
+                  <input id="tpl-no-website-subject" data-template-key="no-website" data-field="subject" type="text" class="w-full rounded-lg border border-white/10 bg-ink/60 px-3.5 py-2 font-mono text-[13px] text-paper shadow-inner placeholder:text-muted/50 transition-colors duration-150 hover:border-white/20 hover:bg-ink/80 active:border-ember/50 active:bg-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-ember focus-visible:ring-offset-2 focus-visible:ring-offset-charcoal" />
+                  <label for="tpl-no-website-body" class="mb-1.5 mt-3 block text-[12px] font-medium uppercase tracking-[0.06em] text-muted">Body</label>
+                  <textarea id="tpl-no-website-body" data-template-key="no-website" data-field="body" rows="9" class="w-full resize-y rounded-lg border border-white/10 bg-ink/60 px-3.5 py-2.5 font-mono text-[12.5px] leading-[1.6] text-paper shadow-inner placeholder:text-muted/50 transition-colors duration-150 hover:border-white/20 hover:bg-ink/80 active:border-ember/50 active:bg-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-ember focus-visible:ring-offset-2 focus-visible:ring-offset-charcoal"></textarea>
+                </div>
+
+                <div class="rounded-xl border border-amber/20 bg-ink/25 p-4 sm:p-5" data-template-block="weak-presence">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <span class="inline-flex items-center rounded-full border border-amber/30 bg-amber/15 px-2.5 py-1 font-mono text-[10.5px] font-semibold uppercase tracking-[0.05em] text-amber-bright">Weak presence</span>
+                    <button type="button" data-action="reset-template" data-template-key="weak-presence" class="rounded-full border border-white/10 bg-ink/40 px-3 py-1 font-mono text-[10.5px] uppercase tracking-[0.06em] text-muted transition-colors duration-150 hover:border-amber/40 hover:text-amber-bright active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber focus-visible:ring-offset-2 focus-visible:ring-offset-charcoal">Reset to default</button>
+                  </div>
+                  <label for="tpl-weak-presence-subject" class="mb-1.5 mt-3 block text-[12px] font-medium uppercase tracking-[0.06em] text-muted">Subject</label>
+                  <input id="tpl-weak-presence-subject" data-template-key="weak-presence" data-field="subject" type="text" class="w-full rounded-lg border border-white/10 bg-ink/60 px-3.5 py-2 font-mono text-[13px] text-paper shadow-inner placeholder:text-muted/50 transition-colors duration-150 hover:border-white/20 hover:bg-ink/80 active:border-amber/50 active:bg-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-amber focus-visible:ring-offset-2 focus-visible:ring-offset-charcoal" />
+                  <label for="tpl-weak-presence-body" class="mb-1.5 mt-3 block text-[12px] font-medium uppercase tracking-[0.06em] text-muted">Body</label>
+                  <textarea id="tpl-weak-presence-body" data-template-key="weak-presence" data-field="body" rows="9" class="w-full resize-y rounded-lg border border-white/10 bg-ink/60 px-3.5 py-2.5 font-mono text-[12.5px] leading-[1.6] text-paper shadow-inner placeholder:text-muted/50 transition-colors duration-150 hover:border-white/20 hover:bg-ink/80 active:border-amber/50 active:bg-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-amber focus-visible:ring-offset-2 focus-visible:ring-offset-charcoal"></textarea>
+                </div>
+
+                <div class="rounded-xl border border-teal/20 bg-ink/25 p-4 sm:p-5" data-template-block="has-site">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <span class="inline-flex items-center rounded-full border border-teal/25 bg-teal/10 px-2.5 py-1 font-mono text-[10.5px] font-semibold uppercase tracking-[0.05em] text-teal">Has site — check</span>
+                    <button type="button" data-action="reset-template" data-template-key="has-site" class="rounded-full border border-white/10 bg-ink/40 px-3 py-1 font-mono text-[10.5px] uppercase tracking-[0.06em] text-muted transition-colors duration-150 hover:border-teal/40 hover:text-teal-bright active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal focus-visible:ring-offset-2 focus-visible:ring-offset-charcoal">Reset to default</button>
+                  </div>
+                  <label for="tpl-has-site-subject" class="mb-1.5 mt-3 block text-[12px] font-medium uppercase tracking-[0.06em] text-muted">Subject</label>
+                  <input id="tpl-has-site-subject" data-template-key="has-site" data-field="subject" type="text" class="w-full rounded-lg border border-white/10 bg-ink/60 px-3.5 py-2 font-mono text-[13px] text-paper shadow-inner placeholder:text-muted/50 transition-colors duration-150 hover:border-white/20 hover:bg-ink/80 active:border-teal/50 active:bg-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-teal focus-visible:ring-offset-2 focus-visible:ring-offset-charcoal" />
+                  <label for="tpl-has-site-body" class="mb-1.5 mt-3 block text-[12px] font-medium uppercase tracking-[0.06em] text-muted">Body</label>
+                  <textarea id="tpl-has-site-body" data-template-key="has-site" data-field="body" rows="9" class="w-full resize-y rounded-lg border border-white/10 bg-ink/60 px-3.5 py-2.5 font-mono text-[12.5px] leading-[1.6] text-paper shadow-inner placeholder:text-muted/50 transition-colors duration-150 hover:border-white/20 hover:bg-ink/80 active:border-teal/50 active:bg-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-teal focus-visible:ring-offset-2 focus-visible:ring-offset-charcoal"></textarea>
+                </div>
+              </div>
+            </section>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-end gap-3 border-t border-white/5 px-6 py-5 sm:px-8">
+            <button
+              id="pitch-settings-cancel-btn"
+              type="button"
+              class="rounded-lg border border-white/10 bg-ink/40 px-4 py-2.5 font-mono text-[12.5px] uppercase tracking-[0.06em] text-muted transition-colors duration-150 hover:border-white/25 hover:text-paper active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal focus-visible:ring-offset-2 focus-visible:ring-offset-charcoal"
+            >Cancel</button>
+            <button
+              id="pitch-settings-save-btn"
+              type="button"
+              class="rounded-lg bg-ember px-5 py-2.5 text-[13.5px] font-semibold text-ink shadow-cta transition-[transform,box-shadow,background-color] duration-150 ease-out hover:bg-ember-bright hover:shadow-cta-hover active:scale-[0.98] active:bg-ember-dim focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal focus-visible:ring-offset-2 focus-visible:ring-offset-charcoal"
+            >Save</button>
+          </div>
+        </div>
       </div>
     </div>
   </main>

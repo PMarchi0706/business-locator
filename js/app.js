@@ -6,11 +6,15 @@ import {
   scoreBusiness, mapPlaceResult, toCSV,
   STATUSES, outreachKey, setOutreachEntry, applyOutreach,
 } from './leadLogic.js';
+import { DEFAULT_TEMPLATES } from './pitch.js';
 
 const STORAGE_KEY = 'bl_google_api_key';
 const OUTREACH_STORAGE_KEY = 'bl_outreach';
+const SENDER_STORAGE_KEY = 'bl_sender';
+const TEMPLATES_STORAGE_KEY = 'bl_templates';
 const CUSTOM_CATEGORY_VALUE = '__custom__';
 const MILES_TO_METERS = 1609.34;
+const TEMPLATE_KEYS = ['no-website', 'weak-presence', 'has-site'];
 
 // --- Outreach persistence (Task C) ---
 //
@@ -31,6 +35,43 @@ function loadOutreach() {
 
 function saveOutreach(map) {
   localStorage.setItem(OUTREACH_STORAGE_KEY, JSON.stringify(map));
+}
+
+// --- Pitch settings persistence (Pitch Drafting Task 2) ---
+//
+// Sender profile: { name, business, offer, link }. Templates: a sparse map —
+// only keys the user has actually edited away from DEFAULT_TEMPLATES (see
+// js/pitch.js) are present; buildPitch()/the settings panel fall back to the
+// default for any key missing here. Both wrappers are tolerant of a missing
+// key or corrupt JSON, same pattern as loadOutreach/saveOutreach above.
+function loadSender() {
+  try {
+    const raw = localStorage.getItem(SENDER_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveSender(obj) {
+  localStorage.setItem(SENDER_STORAGE_KEY, JSON.stringify(obj || {}));
+}
+
+function loadTemplates() {
+  try {
+    const raw = localStorage.getItem(TEMPLATES_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveTemplates(obj) {
+  localStorage.setItem(TEMPLATES_STORAGE_KEY, JSON.stringify(obj || {}));
 }
 
 export const CATEGORIES = [
@@ -162,6 +203,9 @@ export const state = {
                          // genuine zero-result search (FIX 2, code review follow-up)
   outreach: loadOutreach(), // { [outreachKey]: { status, notes } }, persisted to
                              // localStorage — see loadOutreach/saveOutreach above.
+  sender: loadSender(),     // { name, business, offer, link } — see loadSender/saveSender above.
+  templates: loadTemplates(), // sparse { [templateKey]: { subject, body } } overrides —
+                               // see loadTemplates/saveTemplates above.
 };
 
 function escapeHtml(value) {
@@ -816,6 +860,17 @@ const keyToggleVisibility = document.getElementById('key-toggle-visibility');
 const keyError = document.getElementById('key-error');
 const changeKeyBtn = document.getElementById('change-key-btn');
 
+// Pitch settings modal (Pitch Drafting Task 2)
+const pitchSettingsBtn = document.getElementById('pitch-settings-btn');
+const pitchSettingsModal = document.getElementById('pitch-settings-modal');
+const pitchSettingsCloseBtn = document.getElementById('pitch-settings-close-btn');
+const pitchSettingsCancelBtn = document.getElementById('pitch-settings-cancel-btn');
+const pitchSettingsSaveBtn = document.getElementById('pitch-settings-save-btn');
+const senderNameInput = document.getElementById('sender-name-input');
+const senderBusinessInput = document.getElementById('sender-business-input');
+const senderOfferInput = document.getElementById('sender-offer-input');
+const senderLinkInput = document.getElementById('sender-link-input');
+
 const categorySelect = document.getElementById('category-select');
 const categoryCustom = document.getElementById('category-custom');
 const radiusSlider = document.getElementById('radius-slider');
@@ -1218,6 +1273,98 @@ function handleResultsInput(event) {
   }, NOTES_DEBOUNCE_MS));
 }
 
+// --- Pitch settings panel (Pitch Drafting Task 2) ---
+//
+// A modal for the sender profile + per-signal template overrides. Editing
+// happens entirely in the DOM; nothing touches state.sender/state.templates
+// until Save is clicked, so Cancel/close/backdrop-click/Escape always
+// discards in-progress edits cleanly — reopening re-populates from the last
+// saved state. "Reset to default" only rewrites that template's two form
+// fields back to DEFAULT_TEMPLATES; it's Save's job to actually drop the
+// override (see handleSavePitchSettings below), so a reset that's never
+// saved has no effect on persisted state, same as any other unsaved edit.
+function templateFieldEl(key, field) {
+  return document.getElementById(`tpl-${key}-${field}`);
+}
+
+function populatePitchSettingsForm() {
+  senderNameInput.value = state.sender.name || '';
+  senderBusinessInput.value = state.sender.business || '';
+  senderOfferInput.value = state.sender.offer || '';
+  senderLinkInput.value = state.sender.link || '';
+
+  for (const key of TEMPLATE_KEYS) {
+    const tpl = (state.templates && state.templates[key]) || DEFAULT_TEMPLATES[key];
+    templateFieldEl(key, 'subject').value = tpl.subject;
+    templateFieldEl(key, 'body').value = tpl.body;
+  }
+}
+
+function openPitchSettings() {
+  populatePitchSettingsForm();
+  pitchSettingsModal.classList.remove('hidden');
+  window.requestAnimationFrame(() => senderNameInput.focus());
+}
+
+function closePitchSettings() {
+  pitchSettingsModal.classList.add('hidden');
+  pitchSettingsBtn.focus({ preventScroll: true });
+}
+
+function handleResetTemplate(key) {
+  const def = DEFAULT_TEMPLATES[key];
+  if (!def) return;
+  templateFieldEl(key, 'subject').value = def.subject;
+  templateFieldEl(key, 'body').value = def.body;
+}
+
+// Persists the sender profile as-is, and persists templates as a SPARSE
+// override map: a template whose current subject+body exactly match
+// DEFAULT_TEMPLATES[key] (whether the user never touched it, or touched it
+// and then hit Reset) is simply omitted, so it keeps following the default
+// going forward — this is what makes Reset-then-Save behave like a true
+// reset rather than freezing in today's default text.
+function handleSavePitchSettings() {
+  state.sender = {
+    name: senderNameInput.value.trim(),
+    business: senderBusinessInput.value.trim(),
+    offer: senderOfferInput.value.trim(),
+    link: senderLinkInput.value.trim(),
+  };
+  saveSender(state.sender);
+
+  const nextTemplates = {};
+  for (const key of TEMPLATE_KEYS) {
+    const subject = templateFieldEl(key, 'subject').value;
+    const body = templateFieldEl(key, 'body').value;
+    const def = DEFAULT_TEMPLATES[key];
+    if (subject !== def.subject || body !== def.body) {
+      nextTemplates[key] = { subject, body };
+    }
+  }
+  state.templates = nextTemplates;
+  saveTemplates(state.templates);
+
+  closePitchSettings();
+}
+
+function handlePitchSettingsModalClick(event) {
+  if (event.target === pitchSettingsModal) {
+    closePitchSettings();
+    return;
+  }
+  const resetBtn = event.target.closest('[data-action="reset-template"]');
+  if (resetBtn) {
+    handleResetTemplate(resetBtn.dataset.templateKey);
+  }
+}
+
+function handlePitchSettingsKeydown(event) {
+  if (event.key === 'Escape' && !pitchSettingsModal.classList.contains('hidden')) {
+    closePitchSettings();
+  }
+}
+
 function handleResultsClick(event) {
   const sortBtn = event.target.closest('[data-sort-key]');
   if (sortBtn) {
@@ -1254,3 +1401,10 @@ resultsSection.addEventListener('click', handleResultsClick);
 resultsSection.addEventListener('change', handleResultsChange);
 resultsSection.addEventListener('input', handleResultsInput);
 mapToggleBtn.addEventListener('click', handleMapToggleClick);
+
+pitchSettingsBtn.addEventListener('click', openPitchSettings);
+pitchSettingsCloseBtn.addEventListener('click', closePitchSettings);
+pitchSettingsCancelBtn.addEventListener('click', closePitchSettings);
+pitchSettingsSaveBtn.addEventListener('click', handleSavePitchSettings);
+pitchSettingsModal.addEventListener('click', handlePitchSettingsModalClick);
+document.addEventListener('keydown', handlePitchSettingsKeydown);
